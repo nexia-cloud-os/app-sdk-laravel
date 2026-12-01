@@ -169,6 +169,37 @@ trait ResourceReferenceQuerySupport
         for ($i = 0, $count = count($requests); $i < $count;) {
             $item = $requests[$i];
             $context = $item['context'];
+            if ($sharedFailure && isset($item['options']['from'], $item['options']['page'])
+                && method_exists($this, 'effectiveRangePageBatchLimit') && $this->canCombineReferenceSearches()
+                && $this->referenceQuerySupports('searchEffectiveRangePage')) {
+                $range = [];
+                $limit = $this->effectiveRangePageBatchLimit();
+                for ($j = $i; $j < $count && count($range) < $limit; $j++) {
+                    $next = $requests[$j];
+                    $scope = $next['context'];
+                    $options = $next['options'];
+                    if ($next['resource_key'] !== $item['resource_key'] || $scope->includeProtectedValues
+                        || $scope->filters !== [] || $scope->sort !== null
+                        || array_diff(array_keys($options), ['from', 'until', 'page', 'per_page']) !== []
+                        || ! ($options['from'] ?? null) instanceof DateTimeImmutable
+                        || ! ($options['until'] ?? null) instanceof DateTimeImmutable
+                        || ! is_int($options['page'] ?? null) || ! is_int($options['per_page'] ?? null)) {
+                        break;
+                    }
+                    $range[] = $next;
+                }
+                if (count($range) > 1) {
+                    try {
+                        array_push($results, ...$this->executeRangePageBatch($range));
+                    } catch (Exception $error) {
+                        foreach ($range as $_) {
+                            $results[] = $this->referenceQueryException($error);
+                        }
+                    }
+                    $i += count($range);
+                    continue;
+                }
+            }
             $sameContext = [];
             if (! $context->includeProtectedValues && (($context->filters === [] && $context->sort === null) || $legacyContext[$i])
                 && $this->referenceQuerySupports('resolveMany')) {

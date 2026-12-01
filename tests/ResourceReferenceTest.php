@@ -1345,3 +1345,53 @@ $legacyHost = new \Nexia\ResourceReference\TransportResourceReferences(static fu
 $result = $legacyHost->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'worker')->allowLegacyContextFilters()->get();
 assert($result['error']['code'] === 'INVALID_QUERY' && $legacyAttempts === 1);
 echo "Protected standard and existing exact reads passed.\n";
+
+// Five independent contexts use two bounded exchanges and one ordinary read, in order.
+$rangeGroups = [];
+$rangePage = ['items' => [], 'current_page' => 1, 'last_page' => 1, 'per_page' => 100, 'total' => 0];
+$singleRange = static function (array $body) use (&$rangeGroups, $rangePage): array {
+    $rangeGroups[] = [$body['context']['as_of']];
+    return $rangePage;
+};
+$batchRange = static function (array $bodies) use (&$rangeGroups, $rangePage): array {
+    assert(array_column($bodies, 'method') === ['searchEffectiveRangePage', 'searchEffectiveRangePage']);
+    assert(array_column($bodies, 'standard_query') === [true, true]);
+    $rangeGroups[] = array_column(array_column($bodies, 'context'), 'as_of');
+    return [['status' => 200, 'result' => $rangePage], ['status' => 200, 'result' => null]];
+};
+$rangeHost = new readonly class($singleRange, $batchRange) extends \Nexia\ResourceReference\TransportResourceReferences {
+    protected function effectiveRangePageBatchLimit(): int { return 2; }
+};
+$contexts = [];
+for ($day = 1; $day <= 5; $day++) {
+    $contexts[] = new ResourceReferenceResolutionContext($legalEntity, $actor, new DateTimeImmutable("2026-01-0{$day}"), 'sample-owner.read');
+}
+$readRangePages = static function ($host, array $contexts, bool $share = true): array {
+    $queries = array_map(fn ($context) => $host->query('sample-owner.worker', $context)
+        ->effectiveRange($contexts[0]->asOf, $contexts[4]->asOf)->page(1, 100), $contexts);
+    $batch = $host->queryBatch($queries);
+    return ($share ? $batch->allowSharedFailure() : $batch)->get()['data'];
+};
+$pages = $readRangePages($rangeHost, $contexts);
+assert(array_map('count', $rangeGroups) === [2, 2, 1]);
+assert(array_merge(...$rangeGroups) === array_map(fn ($c) => $c->asOf->format(DATE_ATOM), $contexts));
+assert(array_map(fn ($p) => $p['page']['total'] ?? null, $pages) === [0, null, 0, null, 0]);
+$rangeGroups = [];
+$legacyRange = new \Nexia\ResourceReference\TransportResourceReferences($singleRange, static fn () => throw new LogicException('Unexpected batch'));
+assert(count($readRangePages($legacyRange, $contexts)) === 5);
+assert(array_map('count', $rangeGroups) === [1, 1, 1, 1, 1]);
+echo "Effective-range page batch and legacy reads passed.\n";
+
+$widths = [];
+$wideHost = new readonly class($singleRange, static function (array $bodies) use (&$widths): array {
+    $widths[] = count($bodies);
+    return array_fill(0, count($bodies), ['status' => 200, 'result' => null]);
+}) extends \Nexia\ResourceReference\TransportResourceReferences {
+    protected function effectiveRangePageBatchLimit(): int { return 6; }
+};
+$many = array_fill(0, 14, $contexts[0]);
+assert(array_column(array_column($readRangePages($wideHost, $many), 'error'), 'code') === array_fill(0, 14, 'PAGE_UNAVAILABLE'));
+assert($widths === [6, 6, 2]);
+$rangeGroups = [];
+$readRangePages($wideHost, $contexts, false);
+assert(array_map('count', $rangeGroups) === [1, 1, 1, 1, 1]);

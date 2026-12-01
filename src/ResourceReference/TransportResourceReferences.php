@@ -508,6 +508,41 @@ readonly class TransportResourceReferences implements GroupedResourceReferences,
         ]));
     }
 
+    /** Older batch transports accept searches only. */
+    protected function effectiveRangePageBatchLimit(): int
+    {
+        return 0;
+    }
+
+    private function executeRangePageBatch(array $requests): array
+    {
+        $bodies = [];
+        foreach ($requests as $item) {
+            $options = $item['options'];
+            $bodies[] = $this->body('searchEffectiveRangePage', $item['resource_key'], $item['context'], [
+                'from' => $options['from']->format(DATE_ATOM), 'until' => $options['until']->format(DATE_ATOM),
+                'page' => $options['page'], 'per_page' => $options['per_page'], 'standard_query' => true,
+            ]);
+        }
+        $rows = ($this->sendBatch)($bodies);
+        if (! is_array($rows) || ! array_is_list($rows) || count($rows) !== count($requests)) {
+            throw new RuntimeException('Invalid batch reference response.');
+        }
+
+        $results = [];
+        foreach ($requests as $i => $request) {
+            $row = $rows[$i];
+            $options = $request['options'];
+            if (($row['status'] ?? null) !== 200 || ! array_key_exists('result', $row)) {
+                throw new RuntimeException('Invalid effective-range response.');
+            }
+            $page = $this->standardPage($row['result'], $request['resource_key'], null, $options['page'], $options['per_page']);
+            $results[] = $this->referenceQuerySuccess($page, $options);
+        }
+
+        return $results;
+    }
+
     public function searchCompleteEffectiveRange(string $resourceKey, array $queries, DateTimeImmutable $from, DateTimeImmutable $until, ResourceReferenceResolutionContext $context): ?array
     {
         if ($queries === [] || count($queries) > 100 || $from > $until) {
