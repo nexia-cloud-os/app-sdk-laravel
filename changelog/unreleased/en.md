@@ -38,3 +38,5 @@ Owners may optionally implement `ResourceReferenceGroupedResolutionContribution`
 ## App overview dashboards and legal-entity selection
 
 Apps can declare an editable default dashboard and opt dashboard sources into the viewer’s legal-entity selection. Use the matching Core and App runtime; the declaration does not grant data access. See the [dashboard guide](https://developers.nexia.to/docs/platform-extensions-add-dashboard-widget) and [SDK source](https://github.com/nexia-cloud-os/app-sdk-laravel/tree/main/src/Dashboard).
+
+- Approval bindings can declare their owning App submission action with `agentSubmissionActionKey`. Adopt the matching Core and runtime decoder before publishing this field. Existing bindings keep their wire identities.
