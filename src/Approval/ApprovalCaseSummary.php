@@ -24,5 +24,7 @@ final readonly class ApprovalCaseSummary
         public ?string $policyKey = null,
         public ?int $policyVersion = null,
         public ?string $documentFingerprint = null,
+        /** ISO 8601 completion time, when supplied by a compatible host. */
+        public ?string $completedAt = null,
     ) {}
 }

@@ -3,13 +3,21 @@
 declare(strict_types=1);
 
 use Nexia\Actions\ActionExecutionContract;
+use Nexia\Approval\ApprovalCaseSummary;
 use Nexia\AppRuntime\CatalogValidationException;
 use Nexia\AppRuntime\OperationFailure;
 use Nexia\AppRuntime\RuntimeDependencyPolicy;
 use Nexia\AppRuntime\RuntimeRequirements;
+use Nexia\ResourceReference\ResourceRef;
 use Nexia\Settings\SettingDefinition;
 
 require dirname(__DIR__).'/vendor/autoload.php';
+
+$caseArguments = [1, 'case', 'approved', new ResourceRef('sample', 'sample.request', '1', 'Request'),
+    'sample.request.submit', '1', 'sample', 'sample.request', 'submit', 'document'];
+assert((new ApprovalCaseSummary(...$caseArguments))->completedAt === null);
+$completedAt = '2026-12-02T09:30:00+09:00';
+assert((new ApprovalCaseSummary(...$caseArguments, completedAt: $completedAt))->completedAt === $completedAt);
 
 $response = ['data' => ['updated' => 5, 'failed' => 2]];
 $failure = new OperationFailure('validate_item', 'item_access_denied', count: 2, httpStatus: 403);
