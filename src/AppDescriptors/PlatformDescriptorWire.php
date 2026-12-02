@@ -40,9 +40,6 @@ final class PlatformDescriptorWire
             return ['type' => $type, 'data' => $descriptor->toArray()];
         }
         $data = get_object_vars($descriptor);
-        if ($descriptor instanceof ApprovalFormBindingDescriptor && $descriptor->agentSubmissionActionKey === null) {
-            unset($data['agentSubmissionActionKey']);
-        }
         if ($descriptor instanceof ApprovalFormBindingDescriptor && $descriptor->requiredActorPermissionKeys === []) {
             unset($data['requiredActorPermissionKeys']);
         }

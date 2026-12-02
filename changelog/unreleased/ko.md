@@ -38,5 +38,3 @@ query/result는 기존 값 검증 계약을 재사용합니다. 기존 전자서
 ## 앱 개요 대시보드와 법인 선택
 
 앱은 편집 가능한 기본 대시보드와 사용자가 선택한 법인을 따르는 조회 소스를 선언할 수 있습니다. 대응하는 Core와 앱 런타임이 필요하며 선언 자체가 데이터 접근 권한을 부여하지는 않습니다. [대시보드 안내](https://developers.nexia.to/ko/docs/platform-extensions-add-dashboard-widget)와 [SDK 소스](https://github.com/nexia-cloud-os/app-sdk-laravel/tree/main/src/Dashboard)를 참고하세요.
-
-- 결재 양식 바인딩에서 `agentSubmissionActionKey`로 소유 App의 상신 액션을 연결할 수 있습니다. 이 필드를 게시하기 전에 지원 Core와 런타임 디코더를 적용하세요. 기존 바인딩의 직렬화 결과는 유지됩니다.

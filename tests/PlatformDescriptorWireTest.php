@@ -11,16 +11,15 @@ use Nexia\AppDescriptors\ApprovalRoutePolicyPresetDescriptor;
 use Nexia\Approval\Domain\ApprovalRoutePolicyStep;
 
 $binding = new \Nexia\AppDescriptors\ApprovalFormBindingDescriptor('sample', 'record', 'submit', 'sample.submit', ['create'], 'sample.submit', 'sample.record');
-$legacyBinding = PlatformDescriptorWire::encode($binding);
-assert(! array_key_exists('agentSubmissionActionKey', $legacyBinding['data']));
-$invalidBinding = $legacyBinding;
-$invalidBinding['data']['agentSubmissionActionKey'] = 'other.record.submit';
+$encodedBinding = PlatformDescriptorWire::encode($binding);
+assert(! array_key_exists('agentSubmissionActionKey', $encodedBinding['data']));
+$invalidBinding = $encodedBinding;
+$invalidBinding['data']['agentSubmissionActionKey'] = 'sample.record.submit';
 $rejected = false;
-try { PlatformDescriptorWire::decode($invalidBinding, 'sample'); } catch (InvalidArgumentException) { $rejected = true; }
+try { PlatformDescriptorWire::decode($invalidBinding, 'sample'); } catch (Error $error) { $rejected = str_contains($error->getMessage(), 'Unknown named parameter $agentSubmissionActionKey'); }
 assert($rejected);
 
 foreach ([
-    new \Nexia\AppDescriptors\ApprovalFormBindingDescriptor('sample', 'record', 'submit', 'sample.submit', ['create'], 'sample.submit', 'sample.record', agentSubmissionActionKey: 'sample.record.file'),
     new \Nexia\AppDescriptors\ApprovalFormBindingDescriptor('sample', 'record', 'submit', 'sample.submit', ['create'], 'sample.submit', 'sample.record', requiredActorPermissionKeys: ['sample.record.authorize']),
     new \Nexia\AppDescriptors\SignatureBulkBindingDescriptor('sample', 'sample.contract', '1.0', 1,
         ['sample.record'], [new \Nexia\AppDescriptors\SignatureBulkRoleAssignmentPolicy('signer', [\Nexia\Signature\SignatureBulkParticipantAssignmentSource::BindingResolved])],

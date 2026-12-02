@@ -61,8 +61,6 @@ final class ApprovalFormBindingDescriptor implements AppDescriptor
         public readonly bool $supportsDocumentCopy = false,
         /** @var list<string> Additional permissions every deciding actor needs in the submission Legal Entity. */
         public readonly array $requiredActorPermissionKeys = [],
-        /** Exact action to discover in the owning App's authorized action catalog. */
-        public readonly ?string $agentSubmissionActionKey = null,
     ) {
         if (trim($appKey) === '') {
             throw new \InvalidArgumentException('ApprovalFormBindingDescriptor app_key must be a non-empty string.');
@@ -75,11 +73,6 @@ final class ApprovalFormBindingDescriptor implements AppDescriptor
         }
 
         $id = "{$appKey}.{$resourceKey}.{$actionKey}";
-
-        if ($agentSubmissionActionKey !== null && (! str_starts_with($agentSubmissionActionKey, $appKey.'.')
-            || ! preg_match('/\A[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_]*)+\z/', $agentSubmissionActionKey))) {
-            throw new \InvalidArgumentException("ApprovalFormBindingDescriptor [{$id}] requires an action key owned by the binding App.");
-        }
 
         if (trim($labelKey) === '') {
             throw new \InvalidArgumentException("ApprovalFormBindingDescriptor [{$id}] label_key must be a non-empty string.");
