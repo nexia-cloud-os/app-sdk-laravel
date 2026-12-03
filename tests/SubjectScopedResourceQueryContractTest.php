@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/src/Contribution/Contracts/ResourceCatalogContribution.php';
 require dirname(__DIR__).'/src/Contribution/Contracts/ResourceAuthorizationContribution.php';
+require dirname(__DIR__).'/src/Laravel/Contribution/Contracts/ScopesSubjects.php';
 require dirname(__DIR__).'/src/Contribution/Contracts/SubjectScopedResourceQuery.php';
 
 use Nexia\Contribution\Contracts\ResourceAuthorizationContribution;

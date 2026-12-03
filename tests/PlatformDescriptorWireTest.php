@@ -5,6 +5,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 
 use Nexia\AppDescriptors\PlatformDescriptorWire;
+use Nexia\AppDescriptors\BusinessDocumentTypeDescriptor;
 use Nexia\AppDescriptors\ProcessStartBindingDescriptor;
 use Nexia\AppDescriptors\ApprovalDocumentSchema;
 use Nexia\AppDescriptors\ApprovalRoutePolicyPresetDescriptor;
@@ -20,6 +21,12 @@ try { PlatformDescriptorWire::decode($invalidBinding, 'sample'); } catch (Error 
 assert($rejected);
 
 foreach ([
+    new BusinessDocumentTypeDescriptor(
+        appKey: 'sample', typeKey: 'sample.confirmation', name: 'Confirmation',
+        resourceKey: 'sample.record', permissionKey: 'sample.record.issue',
+        sourceKey: 'sample.record_fields', sourceVersion: 1, fieldKeys: ['reference'],
+        requiresApproval: true, presetBody: 'Reference {{reference}}',
+    ),
     new \Nexia\AppDescriptors\ApprovalFormBindingDescriptor('sample', 'record', 'submit', 'sample.submit', ['create'], 'sample.submit', 'sample.record', requiredActorPermissionKeys: ['sample.record.authorize']),
     new \Nexia\AppDescriptors\SignatureBulkBindingDescriptor('sample', 'sample.contract', '1.0', 1,
         ['sample.record'], [new \Nexia\AppDescriptors\SignatureBulkRoleAssignmentPolicy('signer', [\Nexia\Signature\SignatureBulkParticipantAssignmentSource::BindingResolved])],

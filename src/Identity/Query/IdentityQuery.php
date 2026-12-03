@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace Nexia\Identity\Query;
 
 use Exception;
-use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Auth\AuthenticationException;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Validation\ValidationException;
+use Nexia\Laravel\Support\LaravelQueryFailure;
 use InvalidArgumentException;
 use Nexia\Identity\Contracts\ActorDirectory;
 use Nexia\Identity\Contracts\BatchActorDirectory;
@@ -211,24 +208,9 @@ final class IdentityQuery implements IdentityRead
         if (func_num_args() > 1) {
             throw new InvalidArgumentException('Unexpected identity query arguments.');
         }
-        if ($error instanceof ValidationException) {
-            return self::error('INVALID_QUERY', 422);
-        }
-        if ($error instanceof AuthenticationException) {
-            return self::error('UNAUTHENTICATED', 401);
-        }
-        if ($error instanceof ModelNotFoundException) {
-            return self::error('NOT_FOUND', 404);
-        }
-        if ($error instanceof AuthorizationException) {
-            $status = $error->hasStatus() ? $error->status() : 403;
-            $status = is_int($status) && $status >= 400 && $status <= 599 ? $status : 403;
-            $code = match ($status) {
-                400, 422 => 'INVALID_QUERY', 401 => 'UNAUTHENTICATED', 403 => 'FORBIDDEN',
-                404 => 'NOT_FOUND', 408, 504 => 'TIMEOUT', 413 => 'TOO_LARGE', 429 => 'RATE_LIMITED',
-                default => 'QUERY_FAILED',
-            };
-            return self::error($code, $status);
+        $failure = LaravelQueryFailure::fromException($error);
+        if ($failure !== null) {
+            return self::error(...$failure);
         }
         $properties = get_object_vars($error);
         $status = $error instanceof HttpExceptionInterface ? $error->getStatusCode() : ($properties['upstreamStatus'] ?? null);

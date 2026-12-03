@@ -7,10 +7,7 @@ namespace Nexia\ResourceReference;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Exception;
-use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Auth\AuthenticationException;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Validation\ValidationException;
+use Nexia\Laravel\Support\LaravelQueryFailure;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /** Shared query selector validation for host and runtime implementations. */
@@ -376,21 +373,9 @@ trait ResourceReferenceQuerySupport
 
     private function referenceQueryException(Exception $error): array
     {
-        if ($error instanceof AuthenticationException) {
-            return $this->referenceQueryError('UNAUTHENTICATED', 401);
-        }
-        if ($error instanceof AuthorizationException) {
-            $status = $error->status() ?? 403;
-            if (! is_int($status) || $status < 400 || $status > 599) {
-                $status = 403;
-            }
-            return $this->referenceQueryError($status === 401 ? 'UNAUTHENTICATED' : $this->referenceQueryStatusCode($status), $status);
-        }
-        if ($error instanceof ModelNotFoundException) {
-            return $this->referenceQueryError('NOT_FOUND', 404);
-        }
-        if ($error instanceof ValidationException) {
-            return $this->referenceQueryError('INVALID_QUERY', 422);
+        $failure = LaravelQueryFailure::fromException($error);
+        if ($failure !== null) {
+            return $this->referenceQueryError(...$failure);
         }
         if ($error instanceof ReferenceQueryFailure) {
             $allowed = ['INVALID_ARGUMENT', 'INVALID_BATCH', 'INVALID_QUERY', 'UNAUTHENTICATED', 'UNSUPPORTED_IMPLEMENTATION',

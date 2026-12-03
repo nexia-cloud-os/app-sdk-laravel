@@ -21,6 +21,7 @@ final class PlatformDescriptorWire
         'process_form' => ProcessUserTaskFormDescriptor::class,
         'signature_bulk' => SignatureBulkBindingDescriptor::class,
         'signature_data' => SignatureDocumentDataSourceDescriptor::class,
+        'business_document_type' => BusinessDocumentTypeDescriptor::class,
         'document_data' => DocumentDataSourceDescriptor::class,
         'process_start' => ProcessStartBindingDescriptor::class,
         'process_template' => ProcessTemplateDescriptor::class,
