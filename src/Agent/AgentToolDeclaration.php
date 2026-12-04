@@ -43,6 +43,8 @@ final readonly class AgentToolDeclaration
     /** @var list<class-string> */
     public array $invalidatedModels;
 
+    public ?SignalTopic $signalTopic;
+
     /**
      * @param  non-empty-list<string>  $permissions
      * @param  list<string>  $exercises
@@ -62,6 +64,7 @@ final readonly class AgentToolDeclaration
         array $facets = [],
         ?array $inputSchema = null,
         array $invalidatedModels = [],
+        ?SignalTopic $signalTopic = null,
     ) {
         $key = trim($key);
         if (! preg_match('/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_]*)+$/', $key)) {
@@ -117,6 +120,12 @@ final readonly class AgentToolDeclaration
             );
         }
 
+        if ($signalTopic !== null && ($signalTopic->key !== $key || $signalTopic->permissions !== $permissions
+            || count($permissions) !== 1 || $method !== 'GET' || $routing->effect !== AgentToolEffect::Read
+            || $tier !== AgentToolTier::Auto || str_contains(str_replace('{legalEntity:public_id}', '', $path), '{'))) {
+            throw new InvalidArgumentException("Signal source {$key} must declare one matching read permission on a GET route.");
+        }
+
         $this->key = $key;
         $this->tier = $tier;
         $this->routing = $routing;
@@ -128,6 +137,7 @@ final readonly class AgentToolDeclaration
         $this->facets = $facets;
         $this->inputSchema = $inputSchema;
         $this->invalidatedModels = $invalidatedModels;
+        $this->signalTopic = $signalTopic;
     }
 
     /** @return array<string, mixed> */
@@ -147,6 +157,7 @@ final readonly class AgentToolDeclaration
             'exercises' => $this->exercises,
             'facets' => $this->facets,
             'input_schema' => $this->inputSchema,
+            ...($this->signalTopic === null ? [] : ['signal_topic' => $this->signalTopic->toArray()]),
         ];
     }
 

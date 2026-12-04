@@ -10,6 +10,60 @@ SDK package during the package split.
 For package development, run `composer test` from this directory. The PHP
 package does not require the React package or Node tooling.
 
+## Register a Signal topic
+
+Return an `AgentToolDeclaration` with a `SignalTopic` from your existing
+`AgentToolContribution::agentTools()`. Core uses the same topic metadata for
+its built-in sources. Add the title and description keys to your App's catalog
+translations. Use a stable namespaced key so saved subscriptions survive updates.
+
+```php
+use Nexia\Agent\AgentToolDeclaration;
+use Nexia\Agent\AgentToolLane;
+use Nexia\Agent\AgentToolRouting;
+use Nexia\Agent\AgentToolTier;
+use Nexia\Agent\SignalTopic;
+
+$topic = new SignalTopic(
+    key: 'sample-time.leave_changes.read',
+    titleKey: 'sample-time.signal.leave_changes',
+    descriptionKey: 'sample-time.signal.leave_changes_description',
+    permissions: ['sample-time.leave_request.read'],
+    guidance: 'Prioritize requests that need the employee’s attention.',
+);
+
+return [new AgentToolDeclaration(
+    key: $topic->key,
+    tier: AgentToolTier::Auto,
+    routing: AgentToolRouting::read(AgentToolLane::DirectData),
+    description: 'Recently changed leave requests for the current employee.',
+    method: 'GET',
+    path: '/api/legal-entities/{legalEntity:public_id}/sample-time/me/signal/leave-changes',
+    permissions: $topic->permissions,
+    signalTopic: $topic,
+)];
+```
+
+Use a dedicated App-owned GET route with one existing App read permission. Use
+your ordinary permission middleware and record-level filters for the signed
+actor. The route can be tenant-wide or scoped to the resolved Legal Entity.
+Core applies current App admission, permission and Agent tool policy on both
+scheduled collection and history reads.
+
+- For collection, accept `since`, `until`, `today_end` and `limit` as query
+  parameters. The dates are ISO 8601 timestamps. Return the most recently
+  changed visible records in the window, with a stable ordering for ties.
+- For history, accept `ids[]` and `limit`. Return only the requested records
+  the actor can still read. Apply the permission and record policy again.
+- Return `{"items":[...]}`. Each item requires a stable public string `id`, a
+  short `title`, and a relative in-app `href`. Include `changed_at` in collection
+  responses. The optional `state` and `due_at` fields supply briefing context.
+  Return an empty list when the actor has no matching records.
+
+Core sends a bounded sample of the selected records to the summarizer. Keep
+optional guidance about which facts to prioritize. Introduce the declaration
+only on a Core installation that supports Signal topics.
+
 ## Report a handled operation failure
 
 Use `OperationFailure::with()` when a governed write returns a successful HTTP

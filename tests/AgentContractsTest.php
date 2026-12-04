@@ -10,6 +10,7 @@ use Nexia\Agent\AgentToolLane;
 use Nexia\Agent\AgentToolRouting;
 use Nexia\Agent\AgentToolSurface;
 use Nexia\Agent\AgentToolTier;
+use Nexia\Agent\SignalTopic;
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
@@ -64,6 +65,22 @@ if ($row['key'] !== 'sample-time.personal_time_leave.read'
     throw new RuntimeException('Agent declaration wire contract changed unexpectedly.');
 }
 
+$topic = new SignalTopic(
+    'sample-time.leave_changes.read',
+    'sample-time.signal.leave_changes',
+    'sample-time.signal.leave_changes_description',
+    ['sample-time.leave_request.read'],
+    'Prioritize changes requiring action.',
+);
+$signal = new AgentToolDeclaration(
+    $topic->key, AgentToolTier::Auto, AgentToolRouting::read(AgentToolLane::DirectData),
+    'Read the current employees’ leave changes.', 'GET', '/api/sample-time/me/leave-changes',
+    $topic->permissions, signalTopic: $topic,
+);
+if (isset($row['signal_topic']) || SignalTopic::fromArray($signal->toArray()['signal_topic']) != $topic) {
+    throw new RuntimeException('Signal declaration must round-trip without changing existing Agent declarations.');
+}
+
 $external = new AgentToolDeclaration(
     key: 'sample-review.inspection.share',
     tier: AgentToolTier::Confirm,
@@ -85,6 +102,12 @@ if ($external->routing->effect !== AgentToolEffect::External
 }
 
 $invalidFactories = [
+    static fn () => new SignalTopic('sample-time.leave_changes.read', 'title', 'description', ['sample-time.leave_request.update']),
+    static fn () => new AgentToolDeclaration(
+        $topic->key, AgentToolTier::Confirm, AgentToolRouting::read(AgentToolLane::DirectData),
+        'This source would require interactive confirmation.', 'GET', '/api/sample-time/me/leave-changes',
+        $topic->permissions, signalTopic: $topic,
+    ),
     static fn () => new AgentToolRouting(
         lanes: [],
         effect: AgentToolEffect::Read,
