@@ -45,6 +45,8 @@ final readonly class DocumentBody implements Stringable
     private static function sanitizer(): HtmlSanitizer
     {
         $config = (new HtmlSanitizerConfig)
+            // Approval form inputs accept up to 100,000 UTF-8 characters.
+            ->withMaxInputLength(400_000)
             ->allowElement('p', ['class', 'style'])
             ->allowElement('br')
             ->allowElement('span', ['class', 'style'])
@@ -59,9 +61,12 @@ final readonly class DocumentBody implements Stringable
             ->allowElement('h3', ['class', 'style'])
             ->allowElement('h4', ['class', 'style'])
             ->allowElement('ul', ['class'])
-            ->allowElement('ol', ['class'])
+            ->allowElement('ol', ['class', 'start'])
             ->allowElement('li', ['class'])
             ->allowElement('blockquote', ['class'])
+            ->allowElement('pre')
+            ->allowElement('code', ['class'])
+            ->allowElement('hr')
             ->allowElement('a', ['href', 'target', 'rel', 'class'])
             ->allowElement('img', ['src', 'alt', 'width', 'height', 'class'])
             ->allowElement('table', ['style', 'class'])
