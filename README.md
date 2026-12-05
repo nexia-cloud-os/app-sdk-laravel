@@ -64,6 +64,56 @@ Core sends a bounded sample of the selected records to the summarizer. Keep
 optional guidance about which facts to prioritize. Introduce the declaration
 only on a Core installation that supports Signal topics.
 
+### Grouped topics
+
+On a Core version that accepts group metadata, set `group` to a
+`SignalTopicGroup` with an App-owned key and a catalog translation key. Use the
+same key and title for every topic in a group. Topic keys, descriptions and
+read permissions continue to apply individually.
+
+### Model-backed topics
+
+Implement `SignalTopicContribution::signalTopics()` and return a list of
+`SignalTopic` declarations. For example, a Resource can send a weekly reminder
+for requests that still need approval.
+
+```php
+return [new \Nexia\Agent\SignalTopic(
+    'example.pending_requests', 'example.signal.pending', 'example.signal.pending_help',
+    ['example.request.read'],
+    source: new \Nexia\Agent\SignalModelSource(
+        'example.request',
+        conditions: [['field' => 'state', 'operator' => 'eq', 'value' => 'pending']],
+        hrefTemplate: '/apps/example/requests/{id}',
+    ),
+    delivery: [new \Nexia\Agent\SignalDeliveryRule(
+        'weekly', \Nexia\Agent\SignalQueryMode::Current, \Nexia\Agent\SignalDeliveryTiming::Weekly,
+        \Nexia\Agent\SignalDeliveryRepeat::WhilePending,
+        ['time' => '09:00', 'timezone' => 'user', 'weekdays' => [1]],
+    )],
+)];
+```
+
+Relative delivery rules accept `catch_up: false` in their schedule to skip
+occurrences from earlier calendar days in the configured timezone.
+
+The source must be an owned public Resource with a registered authorization
+model and a row view policy. The Runtime uses its canonical `public_id`,
+declared label fields and existing grant. A reference uses a declared local
+ID field and the referenced Resource's read permission. The provider can be
+the same App or a declared prerequisite App. Referenced conditions and date
+aliases use `alias.field` and only authorized public fields.
+
+Use `changed_at` for explicit change rules and declare the date alias used by
+a relative rule. The rule accepts a next check, delay in minutes, daily or
+weekly selection, monthly or quarterly days (including `last`), or signed
+calendar-day offsets from the date alias. Use dates such as a due date or an
+expiration date maintained by the App. Topics support up to 32 windows across
+rules and relative offsets. Calendar rules use the subscriber timezone or the
+tenant business timezone and run at the next eligible hourly check. A
+matching record appears once per briefing, and pending records can reappear
+at later occurrences. The SDK, Runtime and Core must all support this contract.
+
 ## Report a handled operation failure
 
 Use `OperationFailure::with()` when a governed write returns a successful HTTP
