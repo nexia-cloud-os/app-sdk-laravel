@@ -21,6 +21,7 @@ try { PlatformDescriptorWire::decode($invalidBinding, 'sample'); } catch (Error 
 assert($rejected);
 
 foreach ([
+    new \Nexia\AppDescriptors\CalendarSourceDescriptor('sample', 'sample.record', 'my-records', 'sample.record.label', 'sample.record.read'),
     new BusinessDocumentTypeDescriptor(
         appKey: 'sample', typeKey: 'sample.confirmation', name: 'Confirmation',
         resourceKey: 'sample.record', permissionKey: 'sample.record.issue',

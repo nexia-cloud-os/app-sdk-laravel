@@ -16,6 +16,7 @@ final class PlatformDescriptorWire
         'slot_widget' => SlotWidgetDescriptor::class,
         'profile_tab' => ProfileTabDescriptor::class,
         'performance_measurement' => PerformanceMeasurementSourceDescriptor::class,
+        'calendar_source' => CalendarSourceDescriptor::class,
         'official_seal_use' => OfficialSealUseDescriptor::class,
         'process_work' => ProcessWorkActionDescriptor::class,
         'process_form' => ProcessUserTaskFormDescriptor::class,
