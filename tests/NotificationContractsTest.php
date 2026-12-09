@@ -73,6 +73,24 @@ $publisher = new class implements NotificationPublisher
 $publisher->publish(new EventEnvelope('workshop.note.completed', 'tenant-1', [], 'workshop'), $publication);
 
 if (iterator_count($contribution->notificationIntents()) !== 1
-    || $publisher->publication?->intentKey !== 'workshop.note.completed') {
+    || $publisher->publication?->intentKey !== 'workshop.note.completed'
+    || $publication->recipientPermission !== null) {
     throw new RuntimeException('App notification contract changed unexpectedly.');
+}
+
+$scoped = new NotificationPublication(
+    $publication->intentKey, $publication->owner, 1, [], $publication->params, $publication->dedupeKey,
+    recipientPermission: 'workshop.note.review',
+);
+if ($scoped->recipientPermission !== 'workshop.note.review') {
+    throw new RuntimeException('App notification lost its recipient permission.');
+}
+
+try {
+    new NotificationPublication(
+        $publication->intentKey, $publication->owner, 1, [7], $publication->params, $publication->dedupeKey,
+        recipientPermission: 'workshop.note.review',
+    );
+    throw new RuntimeException('App notification accepted two recipient modes.');
+} catch (InvalidArgumentException) {
 }

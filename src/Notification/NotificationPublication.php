@@ -18,12 +18,14 @@ final readonly class NotificationPublication
         public array $recipientIds,
         public array $params,
         public string $dedupeKey,
+        public ?string $recipientPermission = null,
     ) {
         if (! preg_match('/\A[a-z][a-z0-9._-]*\z/D', $intentKey)
             || $legalEntityId < 1
             || trim($dedupeKey) === ''
             || mb_strlen($dedupeKey) > 160
-            || array_filter($recipientIds, static fn (mixed $id): bool => ! is_int($id) || $id < 1) !== []) {
+            || array_filter($recipientIds, static fn (mixed $id): bool => ! is_int($id) || $id < 1) !== []
+            || ($recipientPermission !== null && ($recipientIds !== [] || trim($recipientPermission) === ''))) {
             throw new InvalidArgumentException('Notification publication is invalid.');
         }
     }
