@@ -8,6 +8,7 @@ use Nexia\AsyncWork\AppWorkInvocation;
 use Nexia\AsyncWork\AppWorkSchedule;
 use Nexia\AsyncWork\Contracts\AppWorkHandler;
 use Nexia\AsyncWork\Contracts\AppWorkDispatcher;
+use Nexia\ResourceImport\ImportPipelineWire;
 
 require __DIR__.'/register-source-autoload.php';
 
@@ -54,6 +55,17 @@ $dispatcher = new AppWorkContractsDispatcher;
 $dispatcher->dispatch('fixture.reconcile', ['cursor' => null], 'fixture:cursor:root');
 assert($dispatcher->dispatched === [['key' => 'fixture.reconcile', 'payload' => ['cursor' => null], 'idempotency_key' => 'fixture:cursor:root']]);
 AppWorkCatalog::validateWire($catalog, 'fixture');
+$import = new AppWorkDefinition(ImportPipelineWire::workKey('fixture'), AppWorkContractsHandler::class, ImportPipelineWire::WORK_CALLBACKS);
+$importCatalog = AppWorkCatalog::validate([$import], [], 'fixture');
+AppWorkCatalog::validateWire($importCatalog, 'fixture');
+assert(in_array('person_gender.update', $importCatalog['work'][0]['platform_callbacks'], true));
+$invalidImport = $importCatalog;
+$invalidImport['work'][0]['platform_callbacks'][0] = 'unreviewed.callback';
+appWorkContractMustFail(fn () => AppWorkCatalog::validateWire($invalidImport, 'fixture'), 'catalog is invalid');
+appWorkContractMustFail(
+    fn () => new AppWorkDefinition('fixture.reconcile', AppWorkContractsHandler::class, ImportPipelineWire::WORK_CALLBACKS),
+    'platform callbacks are invalid',
+);
 $grouped = new AppWorkDefinition('fixture.reconcile', AppWorkContractsHandler::class, workConflictGroup: 'ledger');
 $wire = AppWorkCatalog::validate([$grouped], [], 'fixture');
 assert($wire['work'][0]['conflict_group'] === 'ledger');

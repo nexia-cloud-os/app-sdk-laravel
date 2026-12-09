@@ -6,6 +6,7 @@ namespace Nexia\AsyncWork;
 
 use InvalidArgumentException;
 use Nexia\AsyncWork\Contracts\AppWorkHandler;
+use Nexia\ResourceImport\ImportPipelineWire;
 
 /** App-owned work identity; the handler class remains inside the selected App. */
 final readonly class AppWorkDefinition
@@ -29,17 +30,29 @@ final readonly class AppWorkDefinition
         if (! class_exists($handler) || ! is_a($handler, AppWorkHandler::class, true)) {
             throw new InvalidArgumentException('App work handler must implement AppWorkHandler.');
         }
-        if (! array_is_list($platformCallbacks) || count($platformCallbacks) > 20) {
+        if (! self::validPlatformCallbacks($key, $platformCallbacks)) {
             throw new InvalidArgumentException('App work platform callbacks are invalid.');
         }
-        foreach ($platformCallbacks as $callback) {
+    }
+
+    public static function validPlatformCallbacks(string $key, array $callbacks): bool
+    {
+        $size = count($callbacks);
+        if (! array_is_list($callbacks) || $size > max(20, count(ImportPipelineWire::WORK_CALLBACKS))) {
+            return false;
+        }
+        foreach ($callbacks as $callback) {
             if (! is_string($callback) || preg_match('/\A[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+\z/D', $callback) !== 1) {
-                throw new InvalidArgumentException('App work platform callbacks are invalid.');
+                return false;
             }
         }
-        if (count(array_unique($platformCallbacks, SORT_STRING)) !== count($platformCallbacks)) {
-            throw new InvalidArgumentException('App work platform callbacks are invalid.');
+        if (count(array_unique($callbacks, SORT_STRING)) !== $size) {
+            return false;
         }
+
+        return $size <= 20 || (preg_match('/\A[a-z][a-z0-9-]*\.resource_import\z/D', $key) === 1
+            && $size === count(ImportPipelineWire::WORK_CALLBACKS)
+            && array_diff($callbacks, ImportPipelineWire::WORK_CALLBACKS) === []);
     }
 
     public static function validConflictGroup(mixed $group): bool

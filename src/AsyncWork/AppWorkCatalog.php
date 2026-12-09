@@ -62,18 +62,10 @@ final class AppWorkCatalog
             $callbacks = is_array($definition) ? ($definition['platform_callbacks'] ?? []) : null;
             if (! is_array($definition) || array_diff(array_keys($definition), ['key', 'platform_callbacks', 'conflict_group']) !== []
                 || (array_key_exists('conflict_group', $definition) && ! AppWorkDefinition::validConflictGroup($definition['conflict_group']))
-                || ! is_string($definition['key']) || ! is_array($callbacks) || ! array_is_list($callbacks)
-                || count($callbacks) > 20 || ! str_starts_with($definition['key'], $prefix)
+                || ! is_string($definition['key']) || ! is_array($callbacks) || ! str_starts_with($definition['key'], $prefix)
+                || ! AppWorkDefinition::validPlatformCallbacks($definition['key'], $callbacks)
                 || preg_match('/\A[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9_-]*)+\z/D', $definition['key']) !== 1
                 || isset($work[$definition['key']]) || count($work) >= 1000) {
-                throw new InvalidArgumentException('App work catalog is invalid.');
-            }
-            foreach ($callbacks as $callback) {
-                if (! is_string($callback) || preg_match('/\A[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+\z/D', $callback) !== 1) {
-                    throw new InvalidArgumentException('App work catalog is invalid.');
-                }
-            }
-            if (count(array_unique($callbacks, SORT_STRING)) !== count($callbacks)) {
                 throw new InvalidArgumentException('App work catalog is invalid.');
             }
             $work[$definition['key']] = true;
