@@ -54,6 +54,8 @@ $requirements = ['schema_version' => 1, 'runtime' => RuntimeRequirements::RUNTIM
     'contracts' => RuntimeRequirements::CONTRACTS, 'required_capabilities' => RuntimeRequirements::CAPABILITIES,
     'optional_capabilities' => [], 'integrations' => []];
 assert(RuntimeRequirements::validate($requirements, 'sample') === $requirements);
+$personGenderRequirements = [...$requirements, 'required_capabilities' => ['person.gender']];
+assert(RuntimeRequirements::validate($personGenderRequirements, 'people') === $personGenderRequirements);
 // Shared metadata parsing must not choose the sandbox host for a Composer host.
 foreach ([['runtime' => 'another-runtime'], ['contracts' => ['catalog' => 2]],
     ['required_capabilities' => ['jobs.execute']], ['integrations' => [

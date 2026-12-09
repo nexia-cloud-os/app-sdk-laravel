@@ -292,6 +292,8 @@ fwrite(STDOUT, "Resource Import contracts are valid.\n");
 
 
 assert(in_array('login_invitation.ensure', \Nexia\ResourceImport\ImportPipelineWire::WORK_CALLBACKS, true));
+assert(in_array('person_gender.read', \Nexia\ResourceImport\ImportPipelineWire::WORK_CALLBACKS, true));
+assert(in_array('person_gender.update', \Nexia\ResourceImport\ImportPipelineWire::WORK_CALLBACKS, true));
 $wire = \Nexia\ResourceImport\ImportPipelineWire::definition(validPipelineDefinition());
 assert(! array_key_exists('handlerClass', $wire));
 assert(\Nexia\ResourceImport\ImportPipelineWire::definition(

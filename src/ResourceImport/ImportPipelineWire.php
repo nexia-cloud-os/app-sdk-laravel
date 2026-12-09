@@ -16,6 +16,7 @@ final class ImportPipelineWire
         'import.pipeline.input', 'import.pipeline.rows', 'import.pipeline.result',
         'organization.read', 'resource.read', 'settings.read',
         'person.profile.write', 'party.precondition', 'organization.precondition',
+        'person_gender.read', 'person_gender.update',
         'attachment.exists', 'attachment.file', 'attachment.attach', 'attachment.has_any',
         'selection.resolve', 'selection.options', 'selection.resolve_write',
         'login_invitation.invite', 'login_invitation.ensure', 'audit.record',
