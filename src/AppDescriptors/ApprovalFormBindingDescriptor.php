@@ -61,6 +61,8 @@ final class ApprovalFormBindingDescriptor implements AppDescriptor
         public readonly bool $supportsDocumentCopy = false,
         /** @var list<string> Additional permissions every deciding actor needs in the submission Legal Entity. */
         public readonly array $requiredActorPermissionKeys = [],
+        /** Approved document fields and owning scheduled work for a company access end. */
+        public readonly ?array $accessEndReservation = null,
     ) {
         if (trim($appKey) === '') {
             throw new \InvalidArgumentException('ApprovalFormBindingDescriptor app_key must be a non-empty string.');
@@ -109,6 +111,17 @@ final class ApprovalFormBindingDescriptor implements AppDescriptor
         foreach ($requiredActorPermissionKeys as $permission) {
             if (! is_string($permission) || trim($permission) === '' || trim($permission) !== $permission) {
                 throw new \InvalidArgumentException("ApprovalFormBindingDescriptor [{$id}] actor permissions must be non-empty permission keys.");
+            }
+        }
+
+        if ($accessEndReservation !== null) {
+            foreach (['party_field', 'effective_date_field', 'work_key'] as $key) {
+                if (! is_string($accessEndReservation[$key] ?? null) || $accessEndReservation[$key] === '') {
+                    throw new \InvalidArgumentException('Access end reservation requires two document fields and scheduled work.');
+                }
+            }
+            if (count($accessEndReservation) !== 3 || ! str_starts_with($accessEndReservation['work_key'], $appKey.'.')) {
+                throw new \InvalidArgumentException('Access end reservation work must belong to the binding owner.');
             }
         }
 

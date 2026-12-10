@@ -48,6 +48,7 @@ readonly class SignatureDocumentDataSourceDescriptor implements AppDescriptor
         public ?string $defaultSourceRefAnchor = null,
         public ?string $resourceKey = null,
         public array $purposes = ['signature_request_preparation'],
+        public ?array $personalDocument = null,
     ) {
         if (! array_is_list($purposes) || $purposes === [] || count(array_unique($purposes)) !== count($purposes)) {
             throw new InvalidArgumentException('Document data source purposes must be a non-empty unique list.');
@@ -120,6 +121,39 @@ readonly class SignatureDocumentDataSourceDescriptor implements AppDescriptor
                 throw new InvalidArgumentException("Signature document data source [{$sourceKey}] fields must be uniquely keyed descriptors.");
             }
             $fieldMap[$field->key] = $field;
+        }
+        if ($personalDocument !== null) {
+            if (! $this instanceof DocumentDataSourceDescriptor || ! in_array('document_preparation', $purposes, true)
+                || array_diff(array_keys($personalDocument), ['read_permission', 'previous_permissions', 'layout', 'permission_renames']) !== []) {
+                throw new InvalidArgumentException('Invalid personal document declaration.');
+            }
+            $previous = $personalDocument['previous_permissions'] ?? [];
+            $layout = $personalDocument['layout'] ?? [];
+            if (! is_array($previous) || ! array_is_list($previous) || ! is_array($layout) || ! array_is_list($layout)) {
+                throw new InvalidArgumentException('Invalid personal document permissions or layout.');
+            }
+            foreach ([$personalDocument['read_permission'] ?? null, ...$previous] as $permission) {
+                if (! is_string($permission) || ! ResourceRef::hasCanonicalIdentity($appKey, $permission)) {
+                    throw new InvalidArgumentException('Personal document permissions must belong to the source owner.');
+                }
+            }
+            $renames = $personalDocument['permission_renames'] ?? [];
+            if (! is_array($renames)) throw new InvalidArgumentException('Invalid document permission renames.');
+            foreach ($renames as $old => $new) {
+                if (! is_string($old) || ! is_string($new) || $old === $new
+                    || ! ResourceRef::hasCanonicalIdentity($appKey, $old) || ! ResourceRef::hasCanonicalIdentity($appKey, $new)) {
+                    throw new InvalidArgumentException('Both permission names must belong to the source owner.');
+                }
+            }
+            foreach ($layout as $block) {
+                if (! is_array($block) || ! array_is_list($block)) throw new InvalidArgumentException('Invalid document layout block.');
+                foreach ($block as $row) {
+                    if (! is_array($row) || ! array_is_list($row) || $row === []) throw new InvalidArgumentException('Invalid document layout row.');
+                    foreach ($row as $token) {
+                        if (! is_string($token) || ! isset($fieldMap[$token])) throw new InvalidArgumentException('Unknown document layout field.');
+                    }
+                }
+            }
         }
         foreach ($providedDataContracts as $contract) {
             foreach ($contract->fieldKeys as $fieldKey) {
@@ -231,6 +265,7 @@ readonly class SignatureDocumentDataSourceDescriptor implements AppDescriptor
             'synthetic_sample' => $this->syntheticSample,
         ];
 
+        if ($this->personalDocument !== null) $data['personal_document'] = $this->personalDocument;
         if ($this->resourceKey !== null) {
             $data['resource_key'] = $this->resourceKey;
         }
@@ -266,7 +301,7 @@ readonly class SignatureDocumentDataSourceDescriptor implements AppDescriptor
             'label_key',
             'description_key',
         ];
-        $optional = ['resource_key', 'stable_sort_key', 'default_source_ref_anchor', 'purposes'];
+        $optional = ['resource_key', 'stable_sort_key', 'default_source_ref_anchor', 'purposes', 'personal_document'];
         if (array_is_list($data)
             || array_diff(array_keys($data), [...$required, ...$optional]) !== []
             || array_diff($required, array_keys($data)) !== []) {
@@ -319,6 +354,7 @@ readonly class SignatureDocumentDataSourceDescriptor implements AppDescriptor
             defaultSourceRefAnchor: self::nullableString($data, 'default_source_ref_anchor'),
             resourceKey: self::nullableString($data, 'resource_key'),
             purposes: $data['purposes'] ?? ['signature_request_preparation'],
+            personalDocument: $data['personal_document'] ?? null,
         );
     }
 

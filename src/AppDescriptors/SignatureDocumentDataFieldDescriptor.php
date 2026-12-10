@@ -36,6 +36,7 @@ final readonly class SignatureDocumentDataFieldDescriptor
         public array $formatters,
         public string $labelKey,
         public array $schema = [],
+        public bool $showInBatchReview = false,
     ) {
         if (! self::isCanonicalKey($key)) {
             throw new InvalidArgumentException("Signature document data field key [{$key}] must be canonical lower snake-case segments.");
@@ -154,6 +155,7 @@ final readonly class SignatureDocumentDataFieldDescriptor
             );
         }
 
+        if ($this->showInBatchReview) $data['show_in_batch_review'] = true;
         $data['label_key'] = $this->labelKey;
 
         return $data;
@@ -162,7 +164,7 @@ final readonly class SignatureDocumentDataFieldDescriptor
     /** @param array<string, mixed> $data */
     public static function fromArray(array $data): self
     {
-        $allowed = ['key', 'type', 'required', 'classification', 'formatters', 'schema', 'label_key'];
+        $allowed = ['key', 'type', 'required', 'classification', 'formatters', 'schema', 'label_key', 'show_in_batch_review'];
         if (array_is_list($data) || array_diff(array_keys($data), $allowed) !== []) {
             throw new InvalidArgumentException('Serialized signature document data field shape is invalid.');
         }
@@ -174,6 +176,7 @@ final readonly class SignatureDocumentDataFieldDescriptor
         }
 
         return new self(
+            showInBatchReview: isset($data['show_in_batch_review']) && self::requiredBoolean($data, 'show_in_batch_review'),
             key: self::requiredString($data, 'key'),
             type: SignatureDocumentDataFieldType::from(self::requiredString($data, 'type')),
             required: self::requiredBoolean($data, 'required'),
