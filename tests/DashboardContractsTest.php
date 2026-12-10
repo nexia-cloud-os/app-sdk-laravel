@@ -133,6 +133,13 @@ $tenantWide = new DashboardQuerySource('sample-time.company.read', 'Company sour
     usesLegalEntitySelection: true, legalEntityScope: 'selected', tenantWideRead: true);
 if (! $tenantWide->tenantWideRead) throw new RuntimeException('Tenant-wide dashboard contract was not retained.');
 
+$requiredReads = new DashboardQuerySource('sample-time.account_summary.read', 'Account summary', '/api/sample-time/account-summary',
+    'sample-time.account.read', SubjectPopulation::LegalEntity, pollingOnly: true, usesLegalEntitySelection: true,
+    additionalReadPermissions: ['sample-time.transaction.read'], legalEntityScope: 'selected', requiresAllAdditionalReadPermissions: true);
+if (! $requiredReads->requiresAllAdditionalReadPermissions || $tenantWide->requiresAllAdditionalReadPermissions) {
+    throw new RuntimeException('Mandatory additional reads must be explicit.');
+}
+
 $invalidFactories = [
     static fn (): DashboardQuerySource => new DashboardQuerySource('sample-time.company.read', 'Invalid company source', '/api/sample-time/company',
         'sample-time.leave_balance.read', SubjectPopulation::LegalEntity, pollingOnly: true, tenantWideRead: true),

@@ -35,6 +35,7 @@ final readonly class DashboardQuerySource
         public ?string $legalEntityScope = null,
         public bool $tenantWideRead = false,
         public bool $repeatableRead = false,
+        public bool $requiresAllAdditionalReadPermissions = false,
     ) {
         if ($tenantWideRead && ($capability !== RendererCapability::HumanOnly || ! $usesLegalEntitySelection
             || $legalEntityScope !== 'selected' || $subjectPopulation === SubjectPopulation::Self)) {
@@ -69,6 +70,10 @@ final readonly class DashboardQuerySource
         }
         if ($additionalReadPermissions !== [] && ! $usesLegalEntitySelection) {
             throw new InvalidArgumentException("Dashboard query source {$key} extra reads require legal entity selection.");
+        }
+        if ($requiresAllAdditionalReadPermissions && ($additionalReadPermissions === [] || $capability !== RendererCapability::HumanOnly
+            || $subjectPopulation !== SubjectPopulation::LegalEntity || $legalEntityScope !== 'selected' || $tenantWideRead)) {
+            throw new InvalidArgumentException("Dashboard query source {$key} requires legal entity read permissions for a human widget.");
         }
         if ($visibilityPermissionGroups !== [] && (! $usesLegalEntitySelection || array_is_list($visibilityPermissionGroups) || count($visibilityPermissionGroups) > 20)) {
             throw new InvalidArgumentException("Dashboard query source {$key} visibility groups require legal entity selection.");
