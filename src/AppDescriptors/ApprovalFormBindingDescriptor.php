@@ -63,6 +63,9 @@ final class ApprovalFormBindingDescriptor implements AppDescriptor
         public readonly array $requiredActorPermissionKeys = [],
         /** Approved document fields and owning scheduled work for a company access end. */
         public readonly ?array $accessEndReservation = null,
+        public readonly bool $providesBusinessDate = false,
+        /** @var array<string, string> Scalar request fields safe for the submitter to review, mapped to App translation keys. */
+        public readonly array $submissionReviewFields = [],
     ) {
         if (trim($appKey) === '') {
             throw new \InvalidArgumentException('ApprovalFormBindingDescriptor app_key must be a non-empty string.');
@@ -114,6 +117,12 @@ final class ApprovalFormBindingDescriptor implements AppDescriptor
             }
         }
 
+        foreach ($submissionReviewFields as $field => $label) {
+            if (! is_string($field) || ! preg_match('/^[a-z][a-z0-9_]*$/D', $field)
+                || ! is_string($label) || ! str_starts_with($label, $appKey.'.')) {
+                throw new \InvalidArgumentException('Review fields require a field name and an app-owned translation key.');
+            }
+        }
         if ($accessEndReservation !== null) {
             foreach (['party_field', 'effective_date_field', 'work_key'] as $key) {
                 if (! is_string($accessEndReservation[$key] ?? null) || $accessEndReservation[$key] === '') {

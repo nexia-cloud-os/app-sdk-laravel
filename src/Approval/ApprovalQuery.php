@@ -71,6 +71,12 @@ final class ApprovalQuery
         return $this->whereNull($field, $boolean, true);
     }
 
+    /** Own approved originals for which a cancellation can still be filed. */
+    public function cancellationCandidates(): self
+    {
+        return $this->condition('and', 'cancellation_candidates', null, null);
+    }
+
     public function throughResource(string $resourceKey, Closure $conditions): self
     {
         $resource = new self($this->host, $this->legalEntity);

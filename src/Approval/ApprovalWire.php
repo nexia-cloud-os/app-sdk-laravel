@@ -17,7 +17,11 @@ final class ApprovalWire
 {
     public static function submission(BoundApprovalSubmission|CurrentBoundApprovalSubmission $submission): array
     {
-        return [...get_object_vars($submission), 'legalEntity' => $submission->legalEntity->publicId(),
+        $fields = get_object_vars($submission);
+        if ($submission->cancellationSourcePublicId === null) {
+            unset($fields['cancellationSourcePublicId']);
+        }
+        return [...$fields, 'legalEntity' => $submission->legalEntity->publicId(),
             'drafter' => $submission->drafter->publicId(), 'resourceRef' => $submission->resourceRef->toArray(),
             'lineDefinition' => $submission->lineDefinition?->toSnapshot()];
     }
@@ -43,7 +47,7 @@ final class ApprovalWire
                 throw new InvalidArgumentException('Invalid approval stage.');
             }
             return array_map(static fn (array $step) => new ApprovalLineStepDefinition(
-                ApprovalStepKind::from($step['kind']), $step['user_id'], $step['is_final_authority'] ?? false,
+                ApprovalStepKind::from($step['kind']), $step['user_id'], $step['is_final_authority'] ?? false, $step['can_advance'] ?? false, $step['section'] ?? null,
             ), $stage['steps']);
         }, $snapshot));
     }

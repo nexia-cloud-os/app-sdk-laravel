@@ -39,5 +39,6 @@ final readonly class CurrentBoundApprovalSubmission
         public ?string $idempotencyFingerprint = null,
         public ?\Nexia\Approval\Domain\ApprovalLineDefinition $lineDefinition = null,
         public ?string $requirementContextKey = null,
+        public ?string $cancellationSourcePublicId = null,
     ) {}
 }

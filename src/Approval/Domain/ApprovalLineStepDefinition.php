@@ -12,7 +12,15 @@ final readonly class ApprovalLineStepDefinition
         public ApprovalStepKind $kind,
         public int $userId,
         public bool $finalAuthority = false,
+        public bool $canAdvance = false,
+        public ?string $section = null,
     ) {
+        if ($section !== null && ! in_array($section, ['drafting', 'related'], true)) {
+            throw new ApprovalException('Unknown approval line section.');
+        }
+        if ($canAdvance && ($kind !== ApprovalStepKind::Approval || $finalAuthority)) {
+            throw new ApprovalException('Advance approval requires an ordinary approval step.');
+        }
         if ($this->userId <= 0) {
             throw new ApprovalException('Approval step requires a positive user id.');
         }
@@ -41,6 +49,8 @@ final readonly class ApprovalLineStepDefinition
             'kind' => $this->kind->value,
             'user_id' => $this->userId,
             'is_final_authority' => $this->finalAuthority,
+            ...($this->section !== null ? ['section' => $this->section] : []),
+            ...($this->canAdvance ? ['can_advance' => true] : []),
         ];
     }
 }

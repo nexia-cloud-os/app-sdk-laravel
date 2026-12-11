@@ -48,6 +48,10 @@ final class PlatformDescriptorWire
         if ($descriptor instanceof ApprovalFormBindingDescriptor && $descriptor->accessEndReservation === null) {
             unset($data['accessEndReservation']);
         }
+        if ($descriptor instanceof ApprovalFormBindingDescriptor) {
+            if (! $descriptor->providesBusinessDate) unset($data['providesBusinessDate']);
+            if ($descriptor->submissionReviewFields === []) unset($data['submissionReviewFields']);
+        }
         if ($descriptor instanceof SlotWidgetDescriptor && $descriptor->availabilityResourceKey === null) {
             unset($data['availabilityResourceKey']);
         }
