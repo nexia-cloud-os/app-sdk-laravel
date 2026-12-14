@@ -540,3 +540,38 @@ Compatible hosts may implement `BatchActorDirectory::findByPublicIds()` and `Bat
 For paged reads across legal entities, build one `query($key, $context)->effectiveRange($from, $until)->page($page, $perPage)` per entity. When a transport failure may affect neighboring reads, execute them with `queryBatch($queries)->allowSharedFailure()->get()`. Each result belongs to its original input position. A supporting runtime can combine the exchanges. Older transports continue to execute queries individually.
 
 A consumer may use `CompleteEffectiveRangeReferences::searchCompleteEffectiveRange()` for a bounded list of exact terms and a date range. An owner implements `ResourceReferenceCompleteEffectiveRangeSearchContribution` and must return `null` if it cannot return the complete authorized result within the supplied limit. Consumers must fall back when the interface or result is unavailable; an empty list is a complete empty result, not an unsupported response. Existing effective-range searches accept explicit limits up to 100,000, while the omitted limit remains 10,000. Existing response size limits still apply. Adopt matching Core and App runtime versions before using these capabilities; this SDK release alone does not update them.
+
+## Read shared Foundation references
+
+Use `ResourceReferenceQueries` on a supporting host for direct reads of
+`core.foundation_item` and `core.foundation_counterparty`. Select IDs with
+`where('id', $id)` or `whereIn('id', $ids)`, and use `queryBatch()` for
+independent reads. Inspect each result status before using its data. On form
+save, use `ResourceReferenceSelections::resolve()` with the declared field,
+actor, record's Legal Entity and effective date. Preserve the values applied
+to the transaction.
+
+## Publish an identity to the shared item catalog
+
+Use `Nexia\Foundation\Contracts\ItemPublications` from an installed App's
+signed write request. The matching Core and App runtime must be available,
+and the App declares `foundation.item_publication` in
+`platform.optional_capabilities` in `nexia.json`. An App with a scoped callback
+grant can publish items and still use ordinary file attachments.
+A tenant administrator enables the App for a Legal Entity with
+`PUT /api/legal-entities/{legalEntityPublicId}/foundation/catalog/publishers/{appPublicId}`
+and `{"enabled":true}`. The current actor must have shared item read and use
+management permissions for that Legal Entity. `register` also requires the
+tenant-wide item management permission.
+
+- `map($actor, $legalEntityPublicId, $externalId, $itemPublicId)` connects
+  the case-sensitive external ID to an existing item available to the selected
+  Legal Entity. Use this when an App takes over an existing shared item.
+- `register($actor, $legalEntityPublicId, $externalId, $code, $name,
+  $baseUnitPublicId, $trackingMode)` creates and connects a new shared item.
+  Core rejects a code already used in the catalog.
+
+Both methods return the shared item public ID. Repeating the same operation
+with the same values returns that ID. An external ID is scoped to the App and
+Legal Entity and stays linked to its original item. An administrator can
+revoke publication with `{"enabled":false}`.

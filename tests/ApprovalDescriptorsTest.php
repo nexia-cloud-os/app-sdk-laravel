@@ -6,6 +6,7 @@ use Nexia\AppDescriptors\Contracts\AppDescriptorContribution;
 use Nexia\AppDescriptors\AppDescriptorSet;
 use Nexia\AppDescriptors\ApprovalDocumentSchema;
 use Nexia\AppDescriptors\ApprovalFormBindingDescriptor;
+use Nexia\AppDescriptors\PlatformDescriptorWire;
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
@@ -68,6 +69,21 @@ try {
     throw new RuntimeException('Unsupported Approval document field types must be rejected.');
 } catch (InvalidArgumentException) {
     // Expected contract validation.
+}
+
+$withDisplay = PlatformDescriptorWire::encode($schema);
+$withDisplay['data']['sections'][0]['fields'][1]['columns'][0]['display_key'] = 'amount_label';
+assert(PlatformDescriptorWire::encode(PlatformDescriptorWire::decode($withDisplay, 'sample')) === $withDisplay);
+
+foreach (['', ' ', 0, null, ['amount_label']] as $invalidDisplayKey) {
+    $invalid = $withDisplay;
+    $invalid['data']['sections'][0]['fields'][1]['columns'][0]['display_key'] = $invalidDisplayKey;
+    try {
+        PlatformDescriptorWire::decode($invalid, 'sample');
+        throw new RuntimeException('Invalid approval table display keys must be rejected.');
+    } catch (InvalidArgumentException $exception) {
+        assert(str_contains($exception->getMessage(), 'display_key'));
+    }
 }
 
 fwrite(STDOUT, "Approval descriptor contracts are valid.\n");

@@ -12,6 +12,8 @@ use Nexia\AppDescriptors\Contracts\AppDescriptor;
  * The App declares an ordered set of labeled sections and fields; the host
  * renders that immutable submitted evidence. Supported field types are
  * string, longtext, date, datetime, number, currency, enum, and table.
+ * A table column can declare a display_key for an alternative text value from
+ * the same snapshot row. A missing or blank value falls back to its original key.
  */
 final class ApprovalDocumentSchema implements AppDescriptor
 {
@@ -87,6 +89,9 @@ final class ApprovalDocumentSchema implements AppDescriptor
                 }
                 if (($column['label_key'] ?? null) === null) {
                     throw new \InvalidArgumentException("ApprovalDocumentSchema [{$appKey}.{$resourceKey}] table [{$key}] column [{$columnKey}] needs a label_key.");
+                }
+                if (array_key_exists('display_key', $column) && (! is_string($column['display_key']) || trim($column['display_key']) === '')) {
+                    throw new \InvalidArgumentException("ApprovalDocumentSchema [{$appKey}.{$resourceKey}] table [{$key}] column [{$columnKey}] display_key must be a non-empty string.");
                 }
             }
         }
