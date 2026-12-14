@@ -551,6 +551,11 @@ save, use `ResourceReferenceSelections::resolve()` with the declared field,
 actor, record's Legal Entity and effective date. Preserve the values applied
 to the transaction.
 
+The same contracts support shared finance references when the Core host
+provides the target and the Legal Entity has the catalog records. The
+[Resource Reference guide](https://developers.nexia.to/docs/platform-extensions-resource-references)
+lists the finance targets and grants and explains how to preserve existing IDs.
+
 ## Publish an identity to the shared item catalog
 
 Use `Nexia\Foundation\Contracts\ItemPublications` from an installed App's
