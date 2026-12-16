@@ -563,7 +563,7 @@ lists the finance targets and grants and explains how to preserve existing IDs.
 
 Resolve `Nexia\Foundation\Contracts\FoundationRecords` on a matching runtime.
 Keep `ResourceReferenceSelections::resolve()` for declared selection validation.
-Existing `ItemPublications` callers remain supported during migration.
+Apps built against older SDKs keep their runtime binding. New code uses only `FoundationRecords`.
 
 Only platform Apps with a signed platform write and the exact optional capability
 `foundation.records.create.<resource_key>` or `foundation.records.update.<resource_key>`
@@ -602,9 +602,9 @@ revoke publication with `{"enabled":false}`.
 
 ## Migrate item publication and finance writes
 
-Laravel SDK 0.13.11 exposes `ItemPublications`. Switch to `FoundationRecords`
-once `nexia-cloud-os/sdk-laravel` 0.13.12 or later is
-installed in the App and runtime and Core accepts its signed calls. Use the
+Laravel SDK 0.14.0 removes `ItemPublications`. Migrate on 0.13.12 using
+`FoundationRecords` before upgrading. Keep the existing lock until the runtime
+accepts the target SDK and Core supports signed writes. Use the
 authenticated `$actor` and authorized Legal Entity public ID from the write
 request. Keep the same external ID when migrating an existing link.
 

@@ -20,7 +20,6 @@ use Nexia\Attachments\Contracts\AuthorizedFileReader;
 use Nexia\Documents\Contracts\PdfFontProvider;
 use Nexia\Documents\PdfFontAsset;
 use Nexia\Foundation\Contracts\FoundationRecords;
-use Nexia\Foundation\Contracts\ItemPublications;
 use Nexia\Identity\Contracts\Actor;
 use Nexia\Identity\Contracts\ActorDirectory;
 use Nexia\Identity\Contracts\BatchActorDirectory;
@@ -70,6 +69,10 @@ use Nexia\Testing\Contracts\ApprovalTestHost;
 use Nexia\Testing\Contracts\ContributionTestHost;
 
 require dirname(__DIR__).'/vendor/autoload.php';
+
+if (interface_exists(\Nexia\Foundation\Contracts\ItemPublications::class)) {
+    throw new RuntimeException('Legacy item publication belongs to the runtime only.');
+}
 
 $definition = new AppDefinition(
     manifestClass: 'Nexia\\Tests\\SampleManifest',
@@ -157,7 +160,6 @@ foreach ([
     Actor::class,
     ActorDirectory::class,
     FoundationRecords::class,
-    ItemPublications::class,
     BatchActorDirectory::class,
     BatchCanonicalPartyDirectory::class,
     AuthorizedFileReader::class,
@@ -207,7 +209,6 @@ foreach ([
 foreach ([
     Actor::class => ['key', 'publicId', 'displayLabel', 'partyKey', 'isVerified'],
     FoundationRecords::class => ['create', 'update', 'map', 'register'],
-    ItemPublications::class => ['map', 'register'],
     ActorDirectory::class => ['findByKey', 'requireByKey', 'findByPublicId', 'findByPartyKey'],
     BatchActorDirectory::class => ['findByPublicIds'],
     BatchCanonicalPartyDirectory::class => ['findCanonicalByPublicIds'],
