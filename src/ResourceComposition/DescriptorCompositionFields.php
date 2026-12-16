@@ -26,10 +26,16 @@ final class DescriptorCompositionFields
 
             $composition = is_array($declared['composition'] ?? null) ? $declared['composition'] : [];
             $selectable = $key === 'public_id' || ($composition['selectable'] ?? false) === true;
-            $references = ($declared['type'] ?? null) === 'resource_reference' && is_array($declared['accepted_resource_keys'] ?? null)
+            $storedReference = ($declared['type'] ?? null) === 'string'
+                && ($composition['relationship_binding'] ?? false) === true;
+            $references = (($declared['type'] ?? null) === 'resource_reference' || $storedReference)
+                && is_array($declared['accepted_resource_keys'] ?? null)
                 ? array_values(array_unique(array_filter($declared['accepted_resource_keys'], 'is_string')))
                 : [];
             $reference = count($references) === 1 ? $references[0] : null;
+            if ($storedReference && is_string($declared['reference_resource_key'] ?? null)) {
+                $reference = $declared['reference_resource_key'];
+            }
             // A proven direct reference is a join binding, not permission to display its value.
             $relationshipBinding = ($composition['relationship_binding'] ?? false) === true || $reference !== null;
             $operators = isset($filterable[$key]) ? ['eq', 'in'] : [];
@@ -75,8 +81,20 @@ final class DescriptorCompositionFields
                 $field['label'] = $translate($labelKey) ?? $labelKey;
             }
             if ($reference !== null) {
+                $field['type'] = 'resource_reference';
                 $field['reference_resource_key'] = $reference;
                 $field['label'] ??= $key;
+            }
+            $targetKey = $declared['target_resource_key_field'] ?? null;
+            if ($relationshipBinding && count($references) > 1 && is_string($targetKey) && $targetKey !== $key) {
+                $target = $declaredFields[$targetKey] ?? null;
+                if (is_array($target) && ($target['type'] ?? null) === 'string'
+                    && ($target['composition']['relationship_binding'] ?? false) === true
+                    && self::safeDirectField($targetKey, $target, $resolvedFields[$targetKey] ?? null)) {
+                    $field['type'] = 'resource_reference';
+                    $field['accepted_resource_keys'] = $references;
+                    $field['target_resource_key_field'] = $targetKey;
+                }
             }
             foreach (['format', 'enum'] as $optional) {
                 if (array_key_exists($optional, $declared)) {

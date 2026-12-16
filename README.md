@@ -292,8 +292,11 @@ package names are not aliases; dependency locks must use the canonical identity.
 
 ### Scoped Backend settings
 
-Declare `SettingDefinition` entries through `SettingsContribution` and require
-`settings.read` in the Runtime requirements. The selected isolated Runtime implements
+Declare `SettingDefinition` entries through `SettingsContribution`. With the matching
+Core update, ordinary App requests can read declared settings without adding
+`settings.read` to `platform.required_capabilities`. Existing declarations remain
+valid. Background work still needs its own `settings.read` callback.
+The selected isolated Runtime implements
 `Nexia\Settings\Contracts\AppSettings`; the host determines the App, Tenant and
 environment. Core reads declarations from the accepted runtime catalog and
 preserves the existing settings APIs. Reads require an authenticated actor and an active, host-selected App execution scope; they never infer another App from a caller-supplied key.

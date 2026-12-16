@@ -348,6 +348,21 @@ ResourceDescriptorContract::assertValid('PartyField', [new ResourceDescriptor(
     ],
 )]);
 
+foreach ([[], ['selectable' => true], ['relationship_binding' => true, 'selectable' => true]] as $unsafe) {
+    try {
+        ResourceDescriptorContract::assertValid('PartialBinding', [new ResourceDescriptor(
+            key: 'sample.expense_report', version: '1.0', fieldSchema: [
+                'owner_kind' => ['type' => 'string', 'composition' => $unsafe],
+                'owner_public_id' => ['type' => 'string', 'composition' => ['relationship_binding' => true],
+                    'accepted_resource_keys' => ['sample.owner', 'sample.company'], 'target_resource_key_field' => 'owner_kind'],
+            ],
+        )]);
+        throw new RuntimeException('Incomplete or visible discriminator accepted.');
+    } catch (DescriptorValidationException) {
+        // An ordinary selector does not opt in to a report join.
+    }
+}
+
 $polymorphicField = [
     'type' => 'resource_reference',
     'accepted_resource_keys' => ['sample-owner.worker', 'sample-owner.team'],

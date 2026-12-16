@@ -16,15 +16,15 @@ final readonly class OrganizationTargetSet
             return $this;
         }
 
+        $entities = $query->legalEntityPublicIds === null ? null : array_fill_keys($query->legalEntityPublicIds, true);
+        $units = $query->operatingUnitPublicIds === null ? null : array_fill_keys($query->operatingUnitPublicIds, true);
+
         return new self(array_values(array_filter(
             $this->targets,
             static fn (OrganizationTarget $target): bool => (
-                $query->legalEntityPublicIds === null
-                || in_array(strtolower($target->legalEntity->publicId()), $query->legalEntityPublicIds, true)
+                $entities === null || isset($entities[strtolower($target->legalEntity->publicId())])
             ) && (
-                $query->operatingUnitPublicIds === null
-                || ($target->operatingUnit !== null
-                    && in_array(strtolower($target->operatingUnit->publicId()), $query->operatingUnitPublicIds, true))
+                $units === null || ($target->operatingUnit !== null && isset($units[strtolower($target->operatingUnit->publicId())]))
             ),
         )));
     }

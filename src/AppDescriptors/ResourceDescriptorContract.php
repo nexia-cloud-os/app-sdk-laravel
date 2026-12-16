@@ -222,6 +222,10 @@ final class ResourceDescriptorContract
                     || ! is_array($targetField)
                     || ($targetField['type'] ?? null) !== 'string'
                     || ($targetField['derived'] ?? false) === true
+                    || (($field['composition']['relationship_binding'] ?? false) === true
+                        && (($targetComposition['relationship_binding'] ?? false) !== true
+                            || ($targetComposition['selectable'] ?? false) === true
+                            || ($field['composition']['selectable'] ?? false) === true))
                     || (! $storedMulti && ($targetComposition['selectable'] ?? false) !== true
                         && ($targetComposition['relationship_binding'] ?? false) !== true)) {
                     throw DescriptorValidationException::contribution(

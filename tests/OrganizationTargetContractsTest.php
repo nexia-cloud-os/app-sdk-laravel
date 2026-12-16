@@ -93,6 +93,14 @@ if (count($targets->filter($query)->targets) !== 1
     throw new RuntimeException('Organization target filtering must retain exact authorized pairs only.');
 }
 
+$entityOnly = OrganizationTargetQuery::fromInput(['legal_entity_public_ids' => [$legalEntity->publicId()]]);
+$unitOnly = OrganizationTargetQuery::fromInput(['operating_unit_public_ids' => [$operatingUnit->publicId()]]);
+$otherEntity = OrganizationTargetQuery::fromInput(['legal_entity_public_ids' => ['c0a80101-0000-4000-8000-000000000003']]);
+assert($targets->filter($entityOnly)->targets === $targets->targets);
+assert($targets->filter($unitOnly)->targets === [$targets->targets[1]]);
+assert($targets->filter($otherEntity)->targets === []);
+assert($targets->filter(OrganizationTargetQuery::fromInput([])) === $targets);
+
 if (! interface_exists(OrganizationTargetResolver::class)
     || ! method_exists(OrganizationTargetResolver::class, 'resolveListTargets')
     || ! method_exists(OrganizationTargetResolver::class, 'resolveCreateTarget')) {

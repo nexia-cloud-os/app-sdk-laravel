@@ -51,6 +51,26 @@ assert($byKey['department_public_id']['selectable'] === false && $byKey['departm
 assert($byKey['department_public_id']['relationship_binding'] === true && $byKey['department_public_id']['reference_resource_key'] === 'trial.department');
 assert($byKey['department_public_id']['label'] === 'department_public_id');
 
+$binding = ['type' => 'string', 'composition' => ['relationship_binding' => true]];
+$links = [
+    'item_public_id' => $binding + ['reference_resource_key' => 'trial.item'],
+    'source_public_id' => $binding + ['accepted_resource_keys' => ['trial.item', 'trial.product'], 'target_resource_key_field' => 'source_kind'],
+    'source_kind' => $binding,
+    'private_public_id' => ['type' => 'string', 'reference_resource_key' => 'trial.item'],
+];
+$stored = array_fill_keys(array_keys($links), ['field_source' => 'descriptor', 'queryable' => true]);
+$bindings = static fn (array $columns) => array_column(Nexia\ResourceComposition\DescriptorCompositionFields::build(
+    $links, $columns, [], static fn (string $key): ?string => null,
+), null, 'key');
+$direct = $bindings($stored);
+assert(! isset($direct['private_public_id']));
+assert($direct['item_public_id']['type'] === 'resource_reference' && ! $direct['item_public_id']['selectable']);
+assert($direct['item_public_id']['reference_resource_key'] === 'trial.item');
+assert($direct['source_public_id']['target_resource_key_field'] === 'source_kind');
+assert($direct['source_public_id']['accepted_resource_keys'] === ['trial.item', 'trial.product']);
+unset($stored['source_kind']);
+assert(! isset($bindings($stored)['source_public_id']['accepted_resource_keys']));
+
 $query = new Builder(new Illuminate\Database\Query\Builder(new Connection(null)));
 $fields = [
     'amount' => ['alias' => 'amount', 'type' => 'decimal', 'aggregations' => ['sum', 'avg'], 'unit' => 'currency', 'required_dimensions' => ['currency']],
