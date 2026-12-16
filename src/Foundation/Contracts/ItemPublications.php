@@ -6,7 +6,7 @@ namespace Nexia\Foundation\Contracts;
 
 use Nexia\Identity\Contracts\Actor;
 
-/** Connects an installed App's source identity to a tenant's shared item catalog. */
+/** @deprecated Use FoundationRecords::map() or FoundationRecords::register() with core.foundation_item. */
 interface ItemPublications
 {
     /** Link a new external ID to an existing item available to the selected legal entity. Returns the shared item public ID. */

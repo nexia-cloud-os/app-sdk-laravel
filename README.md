@@ -559,9 +559,25 @@ provides the target and the Legal Entity has the catalog records. The
 [Resource Reference guide](https://developers.nexia.to/docs/platform-extensions-resource-references)
 lists the finance targets and grants and explains how to preserve existing IDs.
 
+## Write shared records
+
+Resolve `Nexia\Foundation\Contracts\FoundationRecords` on a matching runtime.
+Keep `ResourceReferenceSelections::resolve()` for declared selection validation.
+Existing `ItemPublications` callers remain supported during migration.
+
+Only platform Apps with a signed platform write and the exact optional capability
+`foundation.records.create.<resource_key>` or `foundation.records.update.<resource_key>`
+may write finance catalogs. Core checks the actor's management grants. Use
+`create($actor, $resourceKey, $legalEntityPublicId, $attributes, $requestId)` or
+`update($actor, $resourceKey, $legalEntityPublicId, $publicId, $revision, $attributes, $requestId)`.
+Supply the complete editable fields, including status. Keep the returned `public_id`
+and `revision`. Reuse the request UUID only for an unchanged retry.
+Supported targets are accounts, fiscal periods, payment terms, financial institutions,
+company accounts, cost centers and profit centers. Item publication has its own grant.
+
 ## Publish an identity to the shared item catalog
 
-Use `Nexia\Foundation\Contracts\ItemPublications` from an installed App's
+Use `Nexia\Foundation\Contracts\FoundationRecords` from an installed App's
 signed write request. The matching Core and App runtime must be available,
 and the App declares `foundation.item_publication` in
 `platform.optional_capabilities` in `nexia.json`. An App with a scoped callback
@@ -572,14 +588,71 @@ and `{"enabled":true}`. The current actor must have shared item read and use
 management permissions for that Legal Entity. `register` also requires the
 tenant-wide item management permission.
 
-- `map($actor, $legalEntityPublicId, $externalId, $itemPublicId)` connects
+- `map($actor, 'core.foundation_item', $legalEntityPublicId, $externalId, $itemPublicId)` connects
   the case-sensitive external ID to an existing item available to the selected
   Legal Entity. Use this when an App takes over an existing shared item.
-- `register($actor, $legalEntityPublicId, $externalId, $code, $name,
-  $baseUnitPublicId, $trackingMode)` creates and connects a new shared item.
-  Core rejects a code already used in the catalog.
+- `register($actor, 'core.foundation_item', $legalEntityPublicId, $externalId, $attributes)` creates and connects a new shared item.
+  Supply `code`, `name`, `base_unit_public_id` and optionally `tracking_mode`
+  (defaults to `none`). Core rejects a code already used in the catalog.
 
 Both methods return the shared item public ID. Repeating the same operation
 with the same values returns that ID. An external ID is scoped to the App and
 Legal Entity and stays linked to its original item. An administrator can
 revoke publication with `{"enabled":false}`.
+
+## Migrate item publication and finance writes
+
+Laravel SDK 0.13.11 exposes `ItemPublications`. Switch to `FoundationRecords`
+once `nexia-cloud-os/sdk-laravel` 0.13.12 or later is
+installed in the App and runtime and Core accepts its signed calls. Use the
+authenticated `$actor` and authorized Legal Entity public ID from the write
+request. Keep the same external ID when migrating an existing link.
+
+For `map` and `register`, insert the resource key after the actor. Move the
+positional registration fields into an array. Choose one operation per item.
+Set `$existingItemId` to the selected shared ID, or to `null` for a new item.
+Use the App's stable external ID and validated item fields.
+
+```php
+use Nexia\Foundation\Contracts\FoundationRecords;
+
+$records = app(FoundationRecords::class);
+$key = 'core.foundation_item';
+$itemId = $existingItemId !== null
+    ? $records->map($actor, $key, $entityId, $externalId, $existingItemId)
+    : $records->register($actor, $key, $entityId, $externalId, [
+        'code' => $code, 'name' => $name, 'base_unit_public_id' => $unitId,
+        'tracking_mode' => 'none',
+    ]);
+```
+
+Both branches return the item public ID. The actor needs item read and use
+management permissions for the Legal Entity. Registration also requires
+tenant-wide item management permission.
+
+For a platform App writing a cost center, declare
+`foundation.records.create.core.foundation_cost_center` for creation or
+`foundation.records.update.core.foundation_cost_center` for updates. Each
+action requires `core.foundation_cost_center.manage` for the Legal Entity.
+Pass a complete set of editable fields. Use `null` for `$previous` on creation
+and the last saved result when editing.
+
+```php
+use Nexia\Foundation\Contracts\FoundationRecords;
+
+$records = app(FoundationRecords::class);
+$key = 'core.foundation_cost_center';
+$fields = [
+    'code' => '00010', 'name' => $name, 'status' => 'active',
+    'valid_from' => null, 'valid_until' => null,
+];
+$saved = $previous === null
+    ? $records->create($actor, $key, $entityId, $fields, $requestId)
+    : $records->update($actor, $key, $entityId, $previous['public_id'],
+        $previous['revision'], $fields, $requestId);
+```
+
+Persist `$saved['public_id']` and `$saved['revision']` together. Generate a
+request UUID for each distinct operation and reuse it only for an identical
+retry. On a revision conflict, reload and review the current record before
+submitting a new update.

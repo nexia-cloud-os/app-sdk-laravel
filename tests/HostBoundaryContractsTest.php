@@ -19,6 +19,8 @@ use Nexia\Attachments\Contracts\AttachmentStore;
 use Nexia\Attachments\Contracts\AuthorizedFileReader;
 use Nexia\Documents\Contracts\PdfFontProvider;
 use Nexia\Documents\PdfFontAsset;
+use Nexia\Foundation\Contracts\FoundationRecords;
+use Nexia\Foundation\Contracts\ItemPublications;
 use Nexia\Identity\Contracts\Actor;
 use Nexia\Identity\Contracts\ActorDirectory;
 use Nexia\Identity\Contracts\BatchActorDirectory;
@@ -154,6 +156,8 @@ if ($preparation->getName() !== 'prepare' || ! $preparation->isDefaultValueAvail
 foreach ([
     Actor::class,
     ActorDirectory::class,
+    FoundationRecords::class,
+    ItemPublications::class,
     BatchActorDirectory::class,
     BatchCanonicalPartyDirectory::class,
     AuthorizedFileReader::class,
@@ -202,6 +206,8 @@ foreach ([
 
 foreach ([
     Actor::class => ['key', 'publicId', 'displayLabel', 'partyKey', 'isVerified'],
+    FoundationRecords::class => ['create', 'update', 'map', 'register'],
+    ItemPublications::class => ['map', 'register'],
     ActorDirectory::class => ['findByKey', 'requireByKey', 'findByPublicId', 'findByPartyKey'],
     BatchActorDirectory::class => ['findByPublicIds'],
     BatchCanonicalPartyDirectory::class => ['findCanonicalByPublicIds'],
