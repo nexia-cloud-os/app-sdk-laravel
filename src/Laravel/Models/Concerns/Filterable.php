@@ -10,6 +10,7 @@ use Nexia\Laravel\Filters\Contracts\Filter;
 use Nexia\Laravel\Filters\Contracts\Sort;
 use Nexia\Laravel\Resources\ResourceListFields;
 use Nexia\Laravel\Resources\ResourceListFieldsAugmenterRegistry;
+use Nexia\Resources\ResourceSearch;
 use Nexia\Resources\ResourceListQuery;
 use Nexia\Resources\ResourceListQuerySchema;
 
@@ -57,7 +58,7 @@ use Nexia\Resources\ResourceListQuerySchema;
  * Anything outside the model's declared catalogs is silently ignored
  * (F-8 spirit: arbitrary URL params cannot reach the database).
  *
- * @method static Builder filters(ResourceListQuery $query)
+ * @method static Builder filters(ResourceListQuery $query, bool $splitKeywords = false)
  * @method static Builder defaultSort(string $column, string $direction = 'asc')
  */
 trait Filterable
@@ -127,11 +128,15 @@ trait Filterable
     public function scopeFilters(
         Builder $query,
         ResourceListQuery $resourceListQuery,
+        bool $splitKeywords = false,
     ): Builder {
         $model = $query->getModel();
         $fields = $model->effectiveResourceListFields();
 
-        $this->applyFilterableSearch($query, $resourceListQuery->search, $fields->searchableColumns());
+        $terms = $splitKeywords ? ResourceSearch::terms($resourceListQuery->search) : [$resourceListQuery->search];
+        foreach ($terms as $term) {
+            $this->applyFilterableSearch($query, $term, $fields->searchableColumns());
+        }
         $this->applyFilterableFilters($query, $resourceListQuery->filters, $fields->filterCatalog());
         $this->applyFilterableSort($query, $resourceListQuery, $fields->sortCatalog());
 

@@ -10,6 +10,10 @@ SDK package during the package split.
 For package development, run `composer test` from this directory. The PHP
 package does not require the React package or Node tooling.
 
+## Resource list search
+
+Laravel SDK 0.14.1 adds `ContainsText` for partial text filters. Call `->filters($listQuery, true)` on an authorized query for multiple keywords. Existing one-argument calls keep their behavior. Enable text fields after adopting a compatible Core.
+
 ## Register a Signal topic
 
 Return an `AgentToolDeclaration` with a `SignalTopic` from your existing

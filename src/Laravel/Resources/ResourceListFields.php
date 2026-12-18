@@ -172,6 +172,7 @@ final class ResourceListFields
             $options = $field['options'];
             $filterable[] = [
                 'key' => $key,
+                ...($field['filter'] instanceof \Nexia\Laravel\Filters\Types\ContainsText ? ['kind' => 'text'] : []),
                 'multiple' => $field['multiple'],
                 'label' => $field['label'] ?? ucfirst($key),
                 'options' => is_callable($options) ? $options() : $options,

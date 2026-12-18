@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Nexia\Resources\ResourceSearch;
 use Nexia\Resources\ResourceListQuery;
 use Nexia\Resources\ResourceListQuerySchema;
 
@@ -43,5 +44,12 @@ foreach ([
     } catch (InvalidArgumentException) {
     }
 }
+
+$terms = ResourceSearch::terms('회의록, 작성자 "정기 회의" 1,000 state:open');
+assert($terms === ['회의록', '작성자', '정기 회의', '1,000', 'state:open']);
+assert(ResourceSearch::matches($terms, ['정기 회의 회의록', '작성자', '1,000 STATE:OPEN']));
+assert(! ResourceSearch::matches($terms, ['정기 회의 회의록', '1,000 STATE:OPEN']));
+assert(ResourceSearch::terms('0, "a,b" 0') === ['0', 'a,b']);
+assert(ResourceSearch::terms(' "unfinished') === ['"unfinished']);
 
 fwrite(STDOUT, "Resource list query contracts passed.\n");
