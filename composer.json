@@ -92,6 +92,7 @@
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ResourceCompositionContractsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ResourceImportContractsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/AppWorkContractsTest.php",
+            "@php -d zend.assertions=1 -d assert.exception=1 tests/WorkforcePageTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ExternalDatabaseWriterContractsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ResourceModuleContractsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ResourceReferenceTest.php",

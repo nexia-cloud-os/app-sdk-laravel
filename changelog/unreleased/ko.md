@@ -38,3 +38,9 @@ query/result는 기존 값 검증 계약을 재사용합니다. 기존 전자서
 ## 앱 개요 대시보드와 법인 선택
 
 앱은 편집 가능한 기본 대시보드와 사용자가 선택한 법인을 따르는 조회 소스를 선언할 수 있습니다. 대응하는 Core와 앱 런타임이 필요하며 선언 자체가 데이터 접근 권한을 부여하지는 않습니다. [대시보드 안내](https://developers.nexia.to/ko/docs/platform-extensions-add-dashboard-widget)와 [SDK 소스](https://github.com/nexia-cloud-os/app-sdk-laravel/tree/main/src/Dashboard)를 참고하세요.
+
+테넌트 공통 인력을 생성할 때 `FoundationRecords::create`의 법인에 `null`을 전달합니다. 다른 기록에는 소유 법인이 필요합니다. 런타임 구현을 먼저 갱신한 다음 변경된 메서드와 호환되는 Core를 사용하세요.
+
+## 인력 원천 예약 작업
+
+`WorkforcePublicationControl`로 승인된 설치의 예약 작업에서 진단, 수집, 발행 시작과 일시정지를 요청별로 처리할 수 있습니다. 호환되는 Core와 Manager 런타임이 필요합니다.

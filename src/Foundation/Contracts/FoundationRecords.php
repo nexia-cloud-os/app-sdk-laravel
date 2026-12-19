@@ -10,7 +10,7 @@ use Nexia\Identity\Contracts\Actor;
 interface FoundationRecords
 {
     /** @return array{public_id: string, revision: string} */
-    public function create(Actor $actor, string $resourceKey, string $legalEntityPublicId, array $attributes, string $requestId): array;
+    public function create(Actor $actor, string $resourceKey, ?string $legalEntityPublicId, array $attributes, string $requestId): array;
 
     /** @return array{public_id: string, revision: string} */
     public function update(Actor $actor, string $resourceKey, string $legalEntityPublicId, string $publicId, string $revision, array $attributes, string $requestId): array;

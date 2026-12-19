@@ -38,3 +38,9 @@ Owners may optionally implement `ResourceReferenceGroupedResolutionContribution`
 ## App overview dashboards and legal-entity selection
 
 Apps can declare an editable default dashboard and opt dashboard sources into the viewer’s legal-entity selection. Use the matching Core and App runtime; the declaration does not grant data access. See the [dashboard guide](https://developers.nexia.to/docs/platform-extensions-add-dashboard-widget) and [SDK source](https://github.com/nexia-cloud-os/app-sdk-laravel/tree/main/src/Dashboard).
+
+For tenant-wide worker creation, pass `null` for the Legal Entity in `FoundationRecords::create`. Other records still require their owner. Update the runtime implementation before adopting the nullable signature and use the matching Core host.
+
+## Scheduled workforce publication
+
+A scheduled publisher can use `WorkforcePublicationControl` to inspect, capture, start delivery or pause delivery for an authorized installation. This requires matching Core and Manager runtime versions.
