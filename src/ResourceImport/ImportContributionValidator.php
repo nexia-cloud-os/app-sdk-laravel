@@ -104,6 +104,10 @@ final class ImportContributionValidator
 
     public static function pipeline(ResourceImportPipelineDefinition $definition): void
     {
+        if (($definition->maxRows !== null && $definition->maxRows < 1)
+            || ($definition->maxUploadBytes !== null && $definition->maxUploadBytes < 1)) {
+            throw new InvalidArgumentException('Import limits must be positive.');
+        }
         if ($definition->workConflictGroup !== null && ! AppWorkDefinition::validConflictGroup($definition->workConflictGroup)) {
             throw new InvalidArgumentException('Import work conflict group is invalid.');
         }

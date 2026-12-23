@@ -102,5 +102,9 @@ final class ResourceImportPipelineDefinition
         public readonly bool $supportsReadOnlyPlan = false,
         /** App-local write conflict group for all work on this pipeline. */
         public readonly ?string $workConflictGroup = null,
+        /** Optional stricter limit on data rows accepted by receive(). */
+        public readonly ?int $maxRows = null,
+        /** Optional stricter source size before parsing. */
+        public readonly ?int $maxUploadBytes = null,
     ) {}
 }

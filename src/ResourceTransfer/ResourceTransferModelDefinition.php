@@ -18,7 +18,7 @@ final readonly class ResourceTransferModelDefinition implements ResourceTransfer
         public array $modelPermissionKeys,
         public array $exportPermissionKeys,
         public ?string $labelKey = null,
-        public array $rowLimits = ['export' => 10000, 'import' => 1000],
+        public array $rowLimits = ['export' => 10_000, 'import' => 100_000],
     ) {
         $hasImport = false;
         foreach ($schema->columns() as $column) {

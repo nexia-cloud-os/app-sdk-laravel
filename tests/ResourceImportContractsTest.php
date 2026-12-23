@@ -296,6 +296,15 @@ assert(in_array('person_gender.read', \Nexia\ResourceImport\ImportPipelineWire::
 assert(in_array('person_gender.update', \Nexia\ResourceImport\ImportPipelineWire::WORK_CALLBACKS, true));
 $wire = \Nexia\ResourceImport\ImportPipelineWire::definition(validPipelineDefinition());
 assert(! array_key_exists('handlerClass', $wire));
+assert(! array_key_exists('maxRows', $wire) && ! array_key_exists('maxUploadBytes', $wire));
+$bounded = [...$wire, 'maxRows' => 100000, 'maxUploadBytes' => 1048576];
+$restored = \Nexia\ResourceImport\ImportPipelineWire::restoreDefinition($bounded, ResourceImportContractsPipeline::class);
+assert($restored->maxRows === 100000 && $restored->maxUploadBytes === 1048576);
+foreach (['maxRows', 'maxUploadBytes'] as $key) {
+    importContractMustFail(fn () => \Nexia\ResourceImport\ImportPipelineWire::restoreDefinition(
+        [...$wire, $key => 0], ResourceImportContractsPipeline::class,
+    ), 'Import limits must be positive.');
+}
 assert(\Nexia\ResourceImport\ImportPipelineWire::definition(
     \Nexia\ResourceImport\ImportPipelineWire::restoreDefinition($wire, ResourceImportContractsPipeline::class),
 ) === $wire);

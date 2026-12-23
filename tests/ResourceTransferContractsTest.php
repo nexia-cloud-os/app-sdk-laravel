@@ -116,6 +116,7 @@ $modelDefinition = new ResourceTransferModelDefinition(
 $modelWire = $modelDefinition->toArray();
 assert($modelDefinition instanceof ResourceTransferDefinition);
 assert($modelDefinition->supportsImport());
+assert($modelWire['row_limits']['import'] === 100_000);
 assert($modelWire['execution'] === 'model');
 assert($modelWire['permissions']['model'] === ['fixture.card.read', 'fixture.card.create']);
 assert(TransferSchema::fromArray($modelWire['schema'])->hash() === $modelDefinition->schema->hash());
