@@ -187,4 +187,11 @@ final readonly class AgentToolDeclaration
 
         return array_values($values);
     }
+
+    public function __wakeup(): void
+    {
+        if (! array_key_exists('signalTopic', get_object_vars($this))) {
+            $this->signalTopic = null;
+        }
+    }
 }

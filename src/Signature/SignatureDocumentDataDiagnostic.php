@@ -27,3 +27,6 @@ final readonly class SignatureDocumentDataDiagnostic
         ];
     }
 }
+
+// PHP stores this name in 0.15.1 snapshots, including enum cases.
+class_alias(SignatureDocumentDataDiagnostic::class, \Nexia\DocumentData\DocumentDataDiagnostic::class);

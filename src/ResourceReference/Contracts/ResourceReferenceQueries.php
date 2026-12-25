@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Nexia\ResourceReference\Contracts;
 
-use DateTimeImmutable;
 use Nexia\ResourceReference\ResourceReferenceResolutionContext;
 use Nexia\ResourceReference\ResourceReferenceQuery;
 use Nexia\ResourceReference\ResourceReferenceQueryBatch;
 
-/** Optional query capability; existing ResourceReferences hosts remain compatible. */
+/** Standard resource reads. Batch selectors must come from the same host instance. */
 interface ResourceReferenceQueries extends ResourceReferences
 {
     /**
@@ -17,8 +16,8 @@ interface ResourceReferenceQueries extends ResourceReferences
      * data is always a list; missing and unauthorized references are omitted.
      * A null legacy page becomes PAGE_UNAVAILABLE, without guessing its cause.
      * Known read failures are returned in error, with no upstream message/body.
-     * Legacy transport overrides that have not opted in return
-     * UNSUPPORTED_IMPLEMENTATION before dispatch. Programming errors may still
+     * Implement this interface for custom hosts. The transport trait and
+     * its private hooks are internal. Programming errors may still
      * propagate; inspect status before using data.
      * Remote transports without protected-value authority return
      * PROTECTED_VALUES_UNAVAILABLE before sending the request.

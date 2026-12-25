@@ -151,4 +151,13 @@ final class ApprovalFormBindingDescriptor implements AppDescriptor
     {
         return $this->key;
     }
+
+    public function __wakeup(): void
+    {
+        if (! array_key_exists('accessEndReservation', get_object_vars($this))) {
+            $this->accessEndReservation = null;
+        }
+        $this->providesBusinessDate ??= false;
+        $this->submissionReviewFields ??= [];
+    }
 }

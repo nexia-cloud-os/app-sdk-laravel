@@ -41,4 +41,11 @@ final readonly class CurrentBoundApprovalSubmission
         public ?string $requirementContextKey = null,
         public ?string $cancellationSourcePublicId = null,
     ) {}
+
+    public function __wakeup(): void
+    {
+        if (! array_key_exists('cancellationSourcePublicId', get_object_vars($this))) {
+            $this->cancellationSourcePublicId = null;
+        }
+    }
 }

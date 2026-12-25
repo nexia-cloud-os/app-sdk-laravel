@@ -117,4 +117,11 @@ final class DashboardWidget
 
         return $row;
     }
+
+    public function __wakeup(): void
+    {
+        if (! array_key_exists('height', get_object_vars($this))) {
+            $this->height = null;
+        }
+    }
 }

@@ -17,11 +17,11 @@ final readonly class ActorReference
             throw new InvalidArgumentException('An actor type requires an actor id.');
         }
 
-        if ($actorId !== null && ($actorId === '' || $actorId !== trim($actorId))) {
+        if ($actorId !== null && (mb_strlen($actorId) > 191 || $actorId === '' || $actorId !== trim($actorId))) {
             throw new InvalidArgumentException('An actor id must be null or a normalized non-blank string.');
         }
 
-        if ($actorType !== null && ($actorType === '' || $actorType !== trim($actorType))) {
+        if ($actorType !== null && (mb_strlen($actorType) > 32 || $actorType === '' || $actorType !== trim($actorType))) {
             throw new InvalidArgumentException('An actor type must be null or a normalized non-blank string.');
         }
     }

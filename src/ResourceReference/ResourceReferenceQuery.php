@@ -17,7 +17,7 @@ final class ResourceReferenceQuery
     private ?DateTimeImmutable $asOf = null;
     private ?DateTimeImmutable $through = null;
     private bool $hasThrough = false;
-    private bool $legacyContextFilters = false;
+    private bool $providerFilters = false;
 
     /** @internal */
     public function __construct(
@@ -64,7 +64,9 @@ final class ResourceReferenceQuery
         if (array_key_exists($field, $next->filters) || array_key_exists($field, $this->context->filters)) {
             $next->options['_invalid'] = true;
         }
-        $next->filters[$field] = $value;
+        // Provider filters travel as strings. PHP's default cast of false is an empty string.
+        $encode = static fn (mixed $item): mixed => is_bool($item) || is_int($item) ? (string) (int) $item : $item;
+        $next->filters[$field] = $multiple ? array_map($encode, $value) : $encode($value);
 
         return $next;
     }
@@ -111,7 +113,7 @@ final class ResourceReferenceQuery
             throw new InvalidArgumentException('Unexpected reference query arguments.');
         }
 
-        return $this->options(['page' => $page, 'per_page' => $perPage]);
+        return $this->options(func_num_args() === 1 ? ['page' => $page] : ['page' => $page, 'per_page' => $perPage]);
     }
 
     public function effectiveRange(DateTimeImmutable $from, DateTimeImmutable $until): self
@@ -169,26 +171,21 @@ final class ResourceReferenceQuery
         return $next;
     }
 
-    /** The provider may ignore legacy context filters; this never authorizes a read. */
-    public function allowLegacyContextFilters(): self
+    /** Delegate context filters and sort to the provider. Fluent fields always require schema validation. */
+    public function useProviderFilters(): self
     {
         if (func_num_args() > 0) {
             throw new InvalidArgumentException('Unexpected reference query arguments.');
         }
 
         $next = clone $this;
-        $next->legacyContextFilters = true;
+        $next->providerFilters = true;
 
         return $next;
     }
 
-    /** @internal Host adapters use the same selector validation as fluent methods. */
-    public function options(array $options): self
+    private function options(array $options): self
     {
-        if (func_num_args() > 1) {
-            throw new InvalidArgumentException('Unexpected reference query arguments.');
-        }
-
         $next = clone $this;
         if (array_intersect_key($next->options, $options) !== []) {
             $next->options['_invalid'] = true;
@@ -226,10 +223,34 @@ final class ResourceReferenceQuery
             return [];
         }
         $options = $this->options;
-        if ($this->legacyContextFilters) {
-            $options['_allow_legacy_context_filters'] = true;
+        // Check the final selector before any single or combined transport is chosen.
+        $range = isset($options['from']);
+        if (isset($options['page'])) {
+            $options['per_page'] ??= $range ? 500 : 25;
+            if ($options['page'] < 1 || $options['page'] > 100000
+                || $options['per_page'] < 1 || $options['per_page'] > 1000) {
+                $options['_invalid'] = true;
+            }
+        }
+        if ((isset($options['search']) && mb_strlen($options['search']) > 160)
+            || ($range && $options['from'] > $options['until'])
+            || (isset($options['limit']) && ($options['limit'] < 1 || $options['limit'] > ($range ? 100000 : 100)))) {
+            $options['_invalid'] = true;
+        }
+        $fluent = $this->filters !== [] || $this->sort !== null;
+        if (($fluent || isset($options['page']) || isset($options['limit']))
+            && array_intersect(array_keys($options), ['id', 'ids', 'queries', 'from', 'until', 'complete']) === []) {
+            $options['search'] ??= '';
+        }
+        if ($this->providerFilters && $this->filters === [] && $this->sort === null
+            && ($this->context->filters !== [] || $this->context->sort !== null)) {
+            $options['_provider_filters'] = true;
         }
         $context = $this->context;
+        if ($this->asOf === null && ! $this->hasThrough && $this->filters === [] && $this->sort === null
+            && $context->filters === []) {
+            return ['resource_key' => $this->resourceKey, 'context' => $context, 'options' => $options];
+        }
         try {
             $context = new ResourceReferenceResolutionContext(
                 $context->legalEntity, $context->actor, $this->asOf ?? $context->asOf, $context->purpose,
@@ -237,17 +258,8 @@ final class ResourceReferenceQuery
                 $this->hasThrough ? $this->through : $context->effectiveThrough,
                 array_merge($context->filters, $this->filters), $this->sort ?? $context->sort,
             );
-            if ($this->filters !== [] || $this->sort !== null) {
+            if ($fluent) {
                 $options['_query_schema'] = true;
-                if (! array_key_exists('id', $options) && ! array_key_exists('ids', $options)
-                    && ! array_key_exists('queries', $options) && ! array_key_exists('from', $options)
-                    && ! array_key_exists('until', $options)) {
-                    $options['search'] ??= '';
-                    if (! isset($options['limit'])) {
-                        $options['page'] ??= 1;
-                        $options['per_page'] ??= 25;
-                    }
-                }
             }
         } catch (InvalidArgumentException) {
             $options['_invalid'] = true;

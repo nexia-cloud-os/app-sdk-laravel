@@ -42,6 +42,20 @@ $process = new ProcessTemplateDescriptor(
     category: ProcessTemplateDescriptor::CATEGORY_APP,
     structure: ['definitions' => []],
 );
+assert(! property_exists($process, 'decisions'));
+$wire = \Nexia\AppDescriptors\PlatformDescriptorWire::encode($process);
+assert($wire['data']['decisions'] === []);
+assert(\Nexia\AppDescriptors\PlatformDescriptorWire::decode($wire, 'sample') == $process);
+$wire['data']['decisions'] = [['key' => 'old', 'decisionTable' => []]];
+$restored = \Nexia\AppDescriptors\PlatformDescriptorWire::decode($wire, 'sample');
+assert(\Nexia\AppDescriptors\PlatformDescriptorWire::encode($restored) === $wire);
+assert($restored->dependencies === [] && ! isset($restored->decisions));
+$wire['data']['decisions'][0]['decisionTable'] = null;
+try {
+    \Nexia\AppDescriptors\PlatformDescriptorWire::decode($wire, 'sample');
+    throw new RuntimeException('Malformed stored hints were accepted.');
+} catch (InvalidArgumentException) {
+}
 $coreProcess = new ProcessTemplateDescriptor(
     key: 'core.app_neutral',
     version: '1.0',

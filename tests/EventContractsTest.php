@@ -309,3 +309,19 @@ fwrite(STDOUT, "Event contracts passed.\n");
 
 assert((new EventConsumerRegistration('sample.outcome', EventRecoveryMode::Replay))->actorSource === \Nexia\Events\EventActorSource::Envelope);
 assert((new EventConsumerRegistration('sample.outcome', EventRecoveryMode::Replay, actorSource: \Nexia\Events\EventActorSource::SignatureRequester))->actorSource->value === 'signature_requester');
+
+foreach (['eventName' => 191, 'aggregateId' => 191, 'aggregateType' => 191, 'correlationId' => 36, 'causationId' => 36, 'actorId' => 191, 'actorType' => 32] as $field => $limit) {
+    foreach ([$limit, $limit + 1] as $length) {
+        $input = [$field => str_repeat('한', $length)];
+        try {
+            if (str_starts_with($field, 'actor')) {
+                new ActorReference(...($input + ['actorId' => 'user']));
+            } else {
+                new EventDraft(...($input + ['eventName' => 'sample.event', 'payload' => []]));
+            }
+            assert($length === $limit);
+        } catch (InvalidArgumentException) {
+            assert($length > $limit);
+        }
+    }
+}

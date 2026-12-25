@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Nexia\AppDescriptors;
 
 use InvalidArgumentException;
-use Nexia\Signature\SignatureDocumentDataLimits;
+use Nexia\DocumentData\DocumentDataLimits;
 
 /**
  * A versioned semantic output contract that one or more source descriptors
@@ -28,21 +28,21 @@ final readonly class SignatureDocumentDataContractDescriptor
 
         if (! array_is_list($fieldKeys)
             || $fieldKeys === []
-            || count($fieldKeys) > SignatureDocumentDataLimits::MAX_TOP_LEVEL_FIELDS) {
+            || count($fieldKeys) > DocumentDataLimits::MAX_TOP_LEVEL_FIELDS) {
             throw new InvalidArgumentException("Signature document data contract [{$dataContractKey}] field_keys must be a bounded non-empty list.");
         }
         $seen = [];
         foreach ($fieldKeys as $fieldKey) {
             if (! is_string($fieldKey)
-                || ! SignatureDocumentDataFieldDescriptor::isCanonicalKey($fieldKey)
+                || ! DocumentDataFieldDescriptor::isCanonicalKey($fieldKey)
                 || isset($seen[$fieldKey])) {
                 throw new InvalidArgumentException("Signature document data contract [{$dataContractKey}] field_keys must be unique canonical field keys.");
             }
             $seen[$fieldKey] = true;
         }
-        SignatureDocumentDataLimits::assertPayloadByteLength(
+        DocumentDataLimits::assertPayloadByteLength(
             $this->toArray(),
-            SignatureDocumentDataLimits::MAX_SOURCE_RESULT_BYTES,
+            DocumentDataLimits::MAX_SOURCE_RESULT_BYTES,
             "Signature document data contract [{$dataContractKey}] descriptor",
         );
     }
@@ -109,3 +109,6 @@ final readonly class SignatureDocumentDataContractDescriptor
         return is_int($data[$key] ?? null) ? $data[$key] : 0;
     }
 }
+
+// PHP stores this name in 0.15.1 snapshots, including enum cases.
+class_alias(SignatureDocumentDataContractDescriptor::class, \Nexia\AppDescriptors\DocumentDataContractDescriptor::class);

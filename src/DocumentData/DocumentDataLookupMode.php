@@ -4,5 +4,13 @@ declare(strict_types=1);
 
 namespace Nexia\DocumentData;
 
-/** Shared value contract; the legacy Signature name remains supported. */
-class_alias(\Nexia\Signature\SignatureDocumentDataLookupMode::class, __NAMESPACE__.'\\DocumentDataLookupMode');
+/** App-owned lookup rule named by a signature document data source. */
+enum DocumentDataLookupMode: string
+{
+    case DirectSubject = 'direct_subject';
+    case DerivedRef = 'derived_ref';
+    case ExplicitSourceRef = 'explicit_source_ref';
+    case OwnerScopedQuery = 'owner_scoped_query';
+}
+
+class_alias(DocumentDataLookupMode::class, \Nexia\Signature\SignatureDocumentDataLookupMode::class);

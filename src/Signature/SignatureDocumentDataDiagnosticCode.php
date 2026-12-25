@@ -16,3 +16,6 @@ enum SignatureDocumentDataDiagnosticCode: string
     case Timeout = 'timeout';
     case VersionMismatch = 'version_mismatch';
 }
+
+// PHP stores this name in 0.15.1 snapshots, including enum cases.
+class_alias(SignatureDocumentDataDiagnosticCode::class, \Nexia\DocumentData\DocumentDataDiagnosticCode::class);

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Nexia\DocumentData\Contracts;
 
 use Nexia\Identity\Contracts\Actor;
-use Nexia\Signature\SignatureDocumentDataQuery;
-use Nexia\Signature\SignatureDocumentDataResult;
+use Nexia\DocumentData\DocumentDataQuery;
+use Nexia\DocumentData\DocumentDataResult;
 
 /** Read-only discovery and owner-authorized resolution. Values are never cached. */
 interface DocumentDataHost
@@ -18,5 +18,5 @@ interface DocumentDataHost
      */
     public function catalog(Actor $actor, array $filters = []): array;
 
-    public function resolve(SignatureDocumentDataQuery $query): SignatureDocumentDataResult;
+    public function resolve(DocumentDataQuery $query): DocumentDataResult;
 }

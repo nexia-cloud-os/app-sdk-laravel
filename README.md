@@ -1,5 +1,10 @@
 # Nexia App SDK for Laravel
 
+Nexia will soon support only Laravel and React SDK versions 1.0 and later.
+The exact end date for 0.x support will be announced separately.
+Check Core and runtime compatibility before switching. See the
+[SDK migration guide](https://developers.nexia.to/docs/app-sdk-overview).
+
 `nexia-cloud-os/sdk-laravel` provides the `Nexia\*` PHP contracts,
 Laravel adapters, and focused conformance helpers used by Nexia App Packages.
 
@@ -9,6 +14,86 @@ SDK package during the package split.
 
 For package development, run `composer test` from this directory. The PHP
 package does not require the React package or Node tooling.
+
+## Moving to 1.0
+
+Require `nexia-cloud-os/sdk-laravel` at `^1.0` on a compatible host. Update
+the lock file and any test doubles. Inject `ResourceReferenceQueries` for
+reads, including calls to `WorkforceAssignments::resolve()`. Keep
+`ResourceReferences` for `authorized()` and `hasProvider()`.
+
+Use the `Party` and `User` directory models for new identity reads and
+`PersonProfileDirectory` for profiles. `IdentityQueries` remains deprecated.
+Existing mixed batches preserve order and report failures per item.
+
+```php
+use Nexia\ResourceReference\ReferenceQueryResult;
+
+$base = $queries->query($key, $context);
+$one = ReferenceQueryResult::items($base->where('id', $id)->get())[0] ?? null;
+$byId = ReferenceQueryResult::byId($base->whereIn('id', $ids)->get());
+$page = ReferenceQueryResult::page($base->search($term)->page(1, 25)->get());
+```
+
+Start each replacement with `$queries->query($key, $context)`. Append `get()`
+to a single selector or pass an ordered list of selectors to `queryBatch()`.
+
+| 0.x caller | SDK 1.0 selector |
+| --- | --- |
+| `resolve()` | `where('id', $id)` |
+| `resolveMany()` | `whereIn('id', $ids)` |
+| `search()` | `search($text)->limit($limit)` |
+| `searchPage()` | `search($text)->page($page, $size)` |
+| `searchEffectiveRange()` | `searches($terms)->effectiveRange($from, $until)->limit($limit)` |
+| `searchEffectiveRangePage()` | `effectiveRange($from, $until)->page($page, $size)` |
+| `searchCompleteEffectiveRange()` | `searches($terms)->effectiveRange($from, $until)->complete()` |
+| `resolveManyGrouped()` | Batch ID selectors with each group's context, `asOf()` and `effectiveThrough()`. |
+| `searchBatch()` | Batch independent `search($text)->limit($limit)` selectors. |
+| `ResourceReferenceQuery::options()` | Use named selectors, `where()`, `whereIn()` and `orderBy()`. |
+| `allowLegacyContextFilters()` | `useProviderFilters()` for provider-handled context only. |
+
+For ordinary searches use up to 160 characters and `limit(1)` through
+`limit(100)`. To read more, follow the returned page metadata. Page numbers
+start at 1 and stop at 100,000. Page sizes accept 1 to 1,000, with ordinary
+searches capped at 100 by the host. Range list limits accept 1 to 100,000.
+Invalid bounds fail with `INVALID_ARGUMENT` before dispatch. Duplicate IDs
+or too many rows in an ordinary search fail with `QUERY_FAILED`. Different
+effective dates can legitimately refer to the same ID.
+
+Run `php vendor/nexia-cloud-os/sdk-laravel/bin/check-retired-symbols.php src tests`
+from the App root. Review dynamic calls and untyped wrappers separately.
+
+When extending a read, reuse a selector or provider contribution first.
+Add a public contract only for a shared capability with distinct semantics.
+Document its owner, scope, failure behavior and a migration example, and
+test both single and batched reads when both are supported.
+
+Preserve the original actor and scope. A failed read must not become an
+empty result. Check each result of `queryBatch([$first, $second])->get()`
+in input order, including partial failures. Use `useProviderFilters()`
+only for provider-owned context filters. Owner contributions still implement
+their declared methods. New event publishers use `EventDraft` with
+`EventPublisher`. Keep `EventEnvelope` for receipt and replay.
+
+For `OrganizationDirectory::findActiveLegalEntity()`,
+`findActiveLegalEntityByKey()` and `legalEntityKeyByPublicId($id, true)`,
+verify that the active entity has an organization Party. Older Core versions
+may check status alone. The default key lookup omits this filter. Always
+check actor permissions separately.
+
+For imports, replace `AuthorizedImportFileStore::receiveLocal()` with
+`claim($uploadIntentPublicId, $resourceKey, $legalEntityKey, $actor)` for a
+clean upload. Retain the returned file ID. Use `find()` to recheck access and
+`withLocalCopy()` to process the file inside the callback. Never persist the
+temporary path or retry an uncertain claim as a new upload.
+
+Remove obsolete page-element and translation marker registrations. Declare
+pages in the App manifest and keep App translations in their existing catalogs.
+Use `DecisionResultTemplateDescriptor` for reusable DMN starters. Save a
+decision before referencing it from a process. Do not pass `decisions` to
+`ProcessTemplateDescriptor`. For Apps upgrading from 0.11.11, remove
+`agentSubmissionActionKey` and verify the corresponding authorized submission
+operation or registered editor on the target host.
 
 ## Resource list search
 
@@ -403,8 +488,16 @@ other people. Every App endpoint must enforce its own subject authorization.
 `Nexia\DocumentData\Contracts\DocumentDataHost` separates metadata discovery
 from owner-authorized value resolution. Contributions use
 `AppDescriptors\DocumentDataSourceDescriptor` and explicitly declare purposes.
-Legacy Signature DTOs/interfaces remain valid; neutral DocumentData DTO names
-are aliases of their validated counterparts. The matching Core and native
+Use `DocumentDataSourceProvider` with `DocumentDataQuery` and `DocumentDataResult`.
+The Signature names remain compatible. The two protected result classes keep
+their original PHP storage identity so both versions can restore private fields.
+Use the documented wire format across hosts and avoid dispatch by PHP class name.
+Stored fields written before 0.13.5 default to exclusion from batch review.
+Sources without personal document settings remain unconfigured on restore.
+Do not send native PHP objects to those readers. A field opting into batch
+review requires a host that supports it.
+
+The matching Core and native
 runtime must be adopted before an App consumes this host: PHP SDK 0.10.10,
 Core 0.8.152 and Manager 0.1.0-alpha.75 or later. See the
 [document-data reference](https://developers.nexia.to/docs/app-sdk-electronic-signature-contracts)
@@ -412,47 +505,37 @@ for stable bindings, pagination and unchanged protected-result limits.
 
 ### Grouped Resource Reference resolution
 
-A consumer with multiple effective dates or owner-defined filters can use the
-optional `Nexia\ResourceReference\Contracts\GroupedResourceReferences`
-capability from PHP SDK 0.10.12. Adopt the matching host/runtime dispatch
-before enabling grouped providers. Keep one actor, Legal Entity, operating-unit
-context and purpose
-per call. Group keys identify results; missing or denied IDs can be omitted.
-For example, with an injected `ResourceReferences $references`, an authorized
-`ResourceReferenceResolutionContext $context`, and an owner resource key:
+Use one immutable selector per effective date with an injected
+`ResourceReferenceQueries $references`. Keep the actor, Legal Entity,
+operating unit and purpose in the authorized resolution context. Supply
+`DateTimeImmutable` dates. Only opt into shared failure when every request
+may fail together.
 
 ```php
-$groups = [
-    'first-date' => ['resource_ids' => $resourceIds, 'as_of' => $firstDate],
-    'second-date' => ['resource_ids' => $resourceIds, 'as_of' => $secondDate],
-];
-
-if ($references instanceof \Nexia\ResourceReference\Contracts\GroupedResourceReferences) {
-    $resolved = $references->resolveManyGrouped($resourceKey, $groups, $context);
-} else {
-    $resolved = [];
-    foreach ($groups as $key => $group) {
-        $groupContext = new \Nexia\ResourceReference\ResourceReferenceResolutionContext(
-            legalEntity: $context->legalEntity,
-            actor: $context->actor,
-            asOf: $group['as_of'],
-            purpose: $context->purpose,
-            operatingUnit: $context->operatingUnit,
-            includeProtectedValues: $context->includeProtectedValues,
-            effectiveThrough: $group['effective_through'] ?? $group['as_of'],
-            filters: $group['filters'] ?? $context->filters,
-            sort: $context->sort,
-        );
-        $resolved[$key] = $references->resolveMany(
-            $resourceKey, array_values(array_unique($group['resource_ids'])), $groupContext,
-        );
+$base = $references->query($resourceKey, $context)->whereIn('id', $resourceIds);
+$dates = ['first-date' => $firstDate, 'second-date' => $secondDate];
+$queries = [];
+foreach ($dates as $date) {
+    $queries[] = $base->asOf($date)->effectiveThrough($date);
+}
+$batch = $references->queryBatch($queries)->allowSharedFailure()->get();
+if ($batch['status'] !== 'success') {
+    throw new RuntimeException('Reference group unavailable.');
+}
+$resolved = [];
+foreach (array_keys($dates) as $index => $key) {
+    $resolved[$key] = [];
+    foreach ($batch['data'][$index]['data'] as $item) {
+        $resolved[$key][$item->resourceId] = $item;
     }
 }
 ```
 
-`$firstDate` and `$secondDate` are `DateTimeImmutable` values. Consume results
-with `$resolved[$groupKey][$resourceId] ?? null`; never retry omitted IDs through
-an unscoped lookup. The transport splits requests into at most 31 groups and
+Missing or denied IDs may be omitted. Never retry them through an unscoped
+lookup. Use schema-validated fields by default. Only use `useProviderFilters()`
+when the owner explicitly handles the context filters and sort. Providers can
+ignore these hints. They cannot grant access. Fluent field filters and sorting
+still require a query schema. The transport splits requests into at most 31 groups and
 400 total selectors, with at most 100 unique IDs per group fragment. Bound the
 consumer's input window too: transport splitting does not bound the entire
 input collection or an owner's in-memory result size.
@@ -537,8 +620,12 @@ require review with App data retained. The matching Core and runtime are needed.
 
 ### Independent reference searches
 
-When `ResourceReferences` implements `BatchSearchResourceReferences`, `searchBatch()` accepts a list of searches and splits it into bounded transport requests. Each item supplies `resource_key`, `query`, `context`, and optional `limit`. Results retain input order: a `status` of `200` includes a `result` list, while a failure has a non-200 `status` and no result. Check every status; one rejected item does not authorize or invalidate another. If the transport itself fails, the batch has no per-item response. Each context and owner remains independently authorized. Empty input sends no request. Nested or restricted host contexts may use individual reads; an older transport without batch support propagates the original individual-read exception. Install matching Core and App runtime support before adopting the optional capability; otherwise continue using `search()` separately.
-
+Build a list of `$references->query($key, $context)->search($text)->limit($limit)`
+selectors and execute `$references->queryBatch($queries)->get()`. Inspect the
+outer error and every item status in input order. Use `allowSharedFailure()`
+only if neighboring reads may fail together. Each owner authorizes its own
+read. For ordinary pages use `page($number, 25)`. Use `page($number, 500)`
+explicitly to preserve the default effective-range window across pages.
 
 ### Optional batch identity and complete range queries
 
@@ -546,7 +633,12 @@ Compatible hosts may implement `BatchActorDirectory::findByPublicIds()` and `Bat
 
 For paged reads across legal entities, build one `query($key, $context)->effectiveRange($from, $until)->page($page, $perPage)` per entity. When a transport failure may affect neighboring reads, execute them with `queryBatch($queries)->allowSharedFailure()->get()`. Each result belongs to its original input position. A supporting runtime can combine the exchanges. Older transports continue to execute queries individually.
 
-A consumer may use `CompleteEffectiveRangeReferences::searchCompleteEffectiveRange()` for a bounded list of exact terms and a date range. An owner implements `ResourceReferenceCompleteEffectiveRangeSearchContribution` and must return `null` if it cannot return the complete authorized result within the supplied limit. Consumers must fall back when the interface or result is unavailable; an empty list is a complete empty result, not an unsupported response. Existing effective-range searches accept explicit limits up to 100,000, while the omitted limit remains 10,000. Existing response size limits still apply. Adopt matching Core and App runtime versions before using these capabilities; this SDK release alone does not update them.
+Use `$references->query($key, $context)->searches($terms)->effectiveRange($from, $until)->complete()->get()`.
+Owners implement `ResourceReferenceCompleteEffectiveRangeSearchContribution`
+and return `null` if the authorized result cannot be completed within the
+supplied limit. Handle `COMPLETE_RANGE_UNAVAILABLE` separately from a
+successful empty list. Preserve the same authorization and filters in any
+fallback. Never treat a partial result as complete. Existing effective-range searches accept explicit limits up to 100,000, while the omitted limit remains 10,000. Existing response size limits still apply. Adopt matching Core and App runtime versions before using these capabilities; this SDK release alone does not update them.
 
 ## Read shared Foundation references
 
@@ -606,8 +698,7 @@ revoke publication with `{"enabled":false}`.
 
 ## Migrate item publication and finance writes
 
-Laravel SDK 0.14.0 removes `ItemPublications`. Migrate on 0.13.12 using
-`FoundationRecords` before upgrading. Keep the existing lock until the runtime
+Laravel SDK 0.14.0 removed `ItemPublications`. Use `FoundationRecords` in 1.0. Keep the existing lock until the runtime
 accepts the target SDK and Core supports signed writes. Use the
 authenticated `$actor` and authorized Legal Entity public ID from the write
 request. Keep the same external ID when migrating an existing link.

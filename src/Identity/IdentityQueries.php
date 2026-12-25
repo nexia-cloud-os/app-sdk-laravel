@@ -13,10 +13,10 @@ use Nexia\Identity\Query\IdentityBusinessQuery;
 use Nexia\Identity\Query\IdentityRead;
 
 /**
- * Standard identity reads without changing the existing host contracts.
+ * Mixed identity batches preserve input order and per-actor access decisions.
  *
- * @deprecated Use Nexia\Laravel\Directory\Party and User for directory reads,
- *             or PersonProfileDirectory for profile reads. Existing batches remain supported.
+ * @deprecated Use Nexia\Laravel\Directory\Party and User for new directory reads,
+ * and PersonProfileDirectory for profiles. Existing mixed batches remain supported.
  */
 final readonly class IdentityQueries extends IdentityDirectoryResolver
 {

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Nexia\Foundation\WorkforceAssignments;
 use Nexia\Identity\Contracts\Actor;
 use Nexia\Organization\Contracts\LegalEntity;
 use Nexia\Organization\Contracts\OperatingUnit;
@@ -374,378 +375,25 @@ try {
     // Expected validation failure.
 }
 
-$calls = [];
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(function (array $body) use (&$calls): array {
-    $calls[] = $body;
-
-    return [];
-});
-assert($transport->resolveMany('sample-owner.worker', [], $resolutionContext) === []);
-assert($calls === []);
-$ids = array_map(static fn (int $id): string => 'worker-'.$id, range(1, 50));
-$transport->resolveMany('sample-owner.worker', [...$ids, ...$ids], $resolutionContext);
-assert(count($calls) === 1 && $calls[0]['resource_ids'] === $ids);
-assert($calls[0]['context']['actor_public_id'] === $actor->publicId());
-assert($calls[0]['context']['purpose'] === $resolutionContext->purpose);
-$transport->resolveMany('sample-owner.worker', array_fill(0, 101, 'worker-one'), $resolutionContext);
-assert(count($calls) === 2 && $calls[1]['resource_ids'] === ['worker-one']);
-$transport->resolveMany('sample-owner.worker', array_map(static fn (int $id): string => 'worker-'.$id, range(1, 100)), $resolutionContext);
-assert(count($calls) === 3 && count($calls[2]['resource_ids']) === 100);
-foreach ([[1], [''], [str_repeat('x', 256)], [...$ids, ...$ids, '']] as $invalidIds) {
-    try {
-        $transport->resolveMany('sample-owner.worker', $invalidIds, $resolutionContext);
-        throw new RuntimeException('Invalid batch must fail before transport.');
-    } catch (InvalidArgumentException) {
-        assert(count($calls) === 3);
-    }
-}
-$chunks = [];
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$chunks, $resolutionContext): array {
-    $chunks[] = $body['resource_ids'];
-    $results = [];
-    foreach ($body['resource_ids'] as $id) {
-        if ($id !== 'missing') {
-            $results[$id] = (new ResolvedResourceReference('sample-owner', 'sample-owner.worker', $id, $id, null, [], $resolutionContext->asOf))->snapshot();
-        }
-    }
-
-    return $results;
-});
-$largeIds = array_map(static fn (int $id): string => (string) $id, range(1, 200));
-$large = $transport->resolveMany('sample-owner.worker', [...$largeIds, 'missing', '1'], $resolutionContext);
-assert(array_map('count', $chunks) === [100, 100, 1]);
-assert(count($large) === 200 && $large[101]->resourceId === '101' && ! isset($large['missing']));
-$chunks = [];
-$large = $transport->resolveMany('sample-owner.worker', array_slice($largeIds, 0, 101), $resolutionContext);
-assert(array_map('count', $chunks) === [100, 1] && count($large) === 101);
-$chunks = [];
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$chunks): array {
-    $chunks[] = $body['resource_ids'];
-    if (count($chunks) === 2) {
-        throw new RuntimeException('Second batch unavailable.');
-    }
-
-    return [];
-});
-try {
-    $transport->resolveMany('sample-owner.worker', [...$largeIds, 'last'], $resolutionContext);
-    throw new LogicException('A failed batch must not return partial success.');
-} catch (RuntimeException $error) {
-    assert($error->getMessage() === 'Second batch unavailable.' && count($chunks) === 2);
-}
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static fn (): array => ['worker-01' => $resolved->snapshot()]);
-assert($transport->resolveMany('sample-owner.worker', ['worker-01', 'missing'], $resolutionContext)['worker-01']->resourceId === 'worker-01');
-
-$groupCalls = [];
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$groupCalls): array {
-    $groupCalls[] = $body;
-    $results = [];
-    foreach ($body['groups'] as $key => $group) {
-        $results[$key]['worker-01'] = (new ResolvedResourceReference(
-            'sample-owner', 'sample-owner.worker', 'worker-01', 'Worker', null, [], new DateTimeImmutable($group['as_of']),
-        ))->snapshot();
-    }
-
-    return $results;
-});
-$grouped = $transport->resolveManyGrouped('sample-owner.worker', [
-    'first' => ['resource_ids' => ['worker-01'], 'as_of' => new DateTimeImmutable('2026-01-01'), 'filters' => ['region' => 'north']],
-    'second' => ['resource_ids' => ['worker-01'], 'as_of' => new DateTimeImmutable('2026-02-01'), 'filters' => ['region' => 'south']],
-], $resolutionContext);
-assert(count($groupCalls) === 1 && $groupCalls[0]['method'] === 'resolveManyGrouped');
-assert($groupCalls[0]['groups']['first']['filters']['region'] === 'north');
-assert($groupCalls[0]['groups']['second']['filters']['region'] === 'south');
-assert($grouped['first']['worker-01']->asOf->format('Y-m-d') === '2026-01-01');
-assert($grouped['second']['worker-01']->asOf->format('Y-m-d') === '2026-02-01');
-$groupCalls = [];
-$transport->resolveManyGrouped('sample-owner.worker', array_fill_keys(
-    array_map(static fn (int $day): string => 'day-'.$day, range(1, 32)),
-    ['resource_ids' => ['worker-01'], 'as_of' => new DateTimeImmutable('2026-01-01')],
-), $resolutionContext);
-assert(count($groupCalls) === 2 && count($groupCalls[0]['groups']) === 31 && count($groupCalls[1]['groups']) === 1);
-
-$groupCalls = [];
-$groupIds = array_map(static fn (int $index): string => 'worker-'.str_pad((string) $index, 3, '0', STR_PAD_LEFT), range(1, 201));
-$groupedTransport = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$groupCalls): array {
-    $groupCalls[] = $body;
-    $result = [];
-    foreach ($body['groups'] as $key => $group) {
-        foreach ($group['resource_ids'] as $id) {
-            if ($id === 'worker-100') continue;
-            $result[$key][$id] = (new ResolvedResourceReference(
-                'sample-owner', 'sample-owner.worker', $id, 'Worker', null, [], new DateTimeImmutable($group['as_of']),
-            ))->snapshot();
-        }
-    }
-
-    return $result;
-});
-$manyGroups = [
-    'first' => ['resource_ids' => $groupIds, 'as_of' => new DateTimeImmutable('2026-01-01'), 'filters' => ['region' => 'north']],
-    'second' => ['resource_ids' => $groupIds, 'as_of' => new DateTimeImmutable('2026-02-01'), 'filters' => ['region' => 'south']],
-];
-$many = $groupedTransport->resolveManyGrouped('sample-owner.worker', $manyGroups, $resolutionContext);
-assert(count($groupCalls) === 3);
-assert(array_keys($many) === ['first', 'second'] && count($many['first']) === 200 && count($many['second']) === 200);
-assert($many['first']['worker-201']->asOf->format('Y-m-d') === '2026-01-01');
-assert($many['second']['worker-201']->asOf->format('Y-m-d') === '2026-02-01');
-foreach ($groupCalls as $call) {
-    assert(array_keys($call['groups']) === ['first', 'second']);
-    assert(count($call['groups']['first']['resource_ids']) <= 100 && count($call['groups']['second']['resource_ids']) <= 100);
-    assert($call['groups']['first']['filters']['region'] === 'north' && $call['groups']['second']['filters']['region'] === 'south');
-    assert($call['context']['purpose'] === $resolutionContext->purpose);
-    assert($call['context']['actor_public_id'] === $resolutionContext->actor->publicId());
-}
-$invalidGroup = new \Nexia\ResourceReference\TransportResourceReferences(static fn (): array => ['foreign' => []]);
-try {
-    $invalidGroup->resolveManyGrouped('sample-owner.worker', $manyGroups, $resolutionContext);
-    throw new LogicException('Unknown grouped responses must fail.');
-} catch (RuntimeException $error) {
-    assert($error->getMessage() === 'Invalid grouped reference response.');
-}
-$invalidMember = new \Nexia\ResourceReference\TransportResourceReferences(static fn (): array => ['first' => ['foreign' => $resolved->snapshot()]]);
-try {
-    $invalidMember->resolveManyGrouped('sample-owner.worker', $manyGroups, $resolutionContext);
-    throw new LogicException('An unrequested group member must fail.');
-} catch (RuntimeException $error) {
-    assert($error->getMessage() === 'Unexpected grouped reference.');
-}
-$attempts = 0;
-$failedGroup = new \Nexia\ResourceReference\TransportResourceReferences(static function () use (&$attempts): array {
-    if (++$attempts === 2) throw new RuntimeException('Grouped batch unavailable.');
-    return [];
-});
-try {
-    $failedGroup->resolveManyGrouped('sample-owner.worker', $manyGroups, $resolutionContext);
-    throw new LogicException('A failed grouped batch must not return partial success.');
-} catch (RuntimeException $error) {
-    assert($error->getMessage() === 'Grouped batch unavailable.' && $attempts === 2);
-}
-
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body, Closure $decode) use ($resolved) {
-    return $decode($resolved->snapshot());
-});
-assert($transport->resolve('sample-owner.worker', 'worker-01', $resolutionContext)->snapshot() === $resolved->snapshot());
-$public = ResolvedResourceReference::fromSnapshot($resolved->snapshot());
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $public);
-assert($transport->resolve('sample-owner.worker', 'worker-01', $resolutionContext) === $public);
-$private = new ResolvedResourceReference('sample-owner', 'sample-owner.worker', 'worker-01', 'Worker', null, [], $resolutionContext->asOf, protectedValues: ['secret' => 'private']);
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $private);
-try {
-    $transport->resolve('sample-owner.worker', 'worker-01', $resolutionContext);
-    throw new LogicException('Protected transport objects must fail.');
-} catch (RuntimeException $exception) {
-    assert($exception->getMessage() === 'Invalid SDK resource snapshot.');
-}
-
-fwrite(STDOUT, "Resource reference contract passed.\n");
-
-
-// Owner batching is an optional extension; legacy batch providers remain valid.
-assert(is_subclass_of(
-    \Nexia\ResourceReference\Contracts\ResourceReferenceGroupedResolutionContribution::class,
-    \Nexia\ResourceReference\Contracts\ResourceReferenceBatchResolutionContribution::class,
-));
-$groupedOwnerMethod = new ReflectionMethod(
-    \Nexia\ResourceReference\Contracts\ResourceReferenceGroupedResolutionContribution::class,
-    'resolveManyGrouped',
-);
-assert($groupedOwnerMethod->getNumberOfRequiredParameters() === 2);
-assert((string) $groupedOwnerMethod->getReturnType() === 'array');
-
 $rangeQueries = array_map(static fn ($i): string => 'worker-'.$i, range(1, 201));
-$rangeCalls = [];
 $rangeReference = static fn (string $id, string $date = '2026-09-23'): array => (new ResolvedResourceReference(
     'sample-owner', 'sample-owner.worker', $id, 'Synthetic worker', null, [], new DateTimeImmutable($date),
 ))->snapshot();
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(
-    static function (array $body) use (&$rangeCalls, $rangeReference, $resolutionContext): array {
-        assert($body['method'] === 'searchEffectiveRange' && count($body['queries']) <= 100);
-        assert($body['context']['actor_public_id'] === $resolutionContext->actor->publicId());
-        assert($body['context']['purpose'] === $resolutionContext->purpose);
-        assert($body['from'] === '2026-01-01T00:00:00+00:00' && $body['until'] === '2026-12-31T00:00:00+00:00');
-        $rangeCalls[] = $body['queries'];
-        return array_slice([$rangeReference('shared'), ...array_map($rangeReference, $body['queries'])], 0, $body['limit']);
-    },
-);
 $from = new DateTimeImmutable('2026-01-01');
 $until = new DateTimeImmutable('2026-12-31');
-
-$limitCalls = [];
-$limitTransport = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$limitCalls): array {
-    $limitCalls[] = $body['limit'];
-    return [];
-});
-$limitTransport->searchEffectiveRange('sample-owner.worker', ['worker'], $from, $until, $resolutionContext);
-$limitTransport->searchEffectiveRange('sample-owner.worker', ['worker'], $from, $until, $resolutionContext, 50000);
-$limitTransport->searchEffectiveRange('sample-owner.worker', ['worker'], $from, $until, $resolutionContext, 100000);
-assert($limitCalls === [10000, 50000, 100000]);
-try {
-    $limitTransport->searchEffectiveRange('sample-owner.worker', ['worker'], $from, $until, $resolutionContext, 100001);
-    throw new LogicException('Out-of-range limit accepted.');
-} catch (InvalidArgumentException) {}
-assert(count($limitCalls) === 3);
-
-$rangeResult = $transport->searchEffectiveRange('sample-owner.worker', [...$rangeQueries, $rangeQueries[0]], $from, $until, $resolutionContext);
-assert(array_map('count', $rangeCalls) === [100, 100, 1]);
-assert(array_merge(...$rangeCalls) === $rangeQueries && count($rangeResult) === 202);
-assert(count(array_filter($rangeResult, static fn ($r) => $r->resourceId === 'shared')) === 1);
-$rangeCalls = [];
-assert(count($transport->searchEffectiveRange('sample-owner.worker', $rangeQueries, $from, $until, $resolutionContext, 2)) === 2);
-assert(count($rangeCalls) === 1, 'Reaching the caller limit must not dispatch more callbacks.');
-assert($transport->searchEffectiveRange('sample-owner.worker', [], $from, $until, $resolutionContext) === []);
-foreach ([['too-long-'.str_repeat('x', 160)], [1]] as $invalidQueries) {
-    try {
-        $transport->searchEffectiveRange('sample-owner.worker', $invalidQueries, $from, $until, $resolutionContext);
-        throw new LogicException('Invalid range selector accepted.');
-    } catch (InvalidArgumentException) {}
-}
-assert(count($rangeCalls) === 1);
-$rangeCalls = [];
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static function ($body) use (&$rangeCalls, $rangeReference): array {
-    $rangeCalls[] = $body;
-    if (count($rangeCalls) === 2) throw new RuntimeException('Later range batch unavailable.');
-    return [$rangeReference('first')];
-});
-try {
-    $transport->searchEffectiveRange('sample-owner.worker', $rangeQueries, $from, $until, $resolutionContext);
-    throw new LogicException('Partial range search accepted.');
-} catch (RuntimeException $error) {
-    assert($error->getMessage() === 'Later range batch unavailable.' && count($rangeCalls) === 2);
-}
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static function ($body) use ($rangeReference): array {
-    return [$rangeReference('same-worker', $body['queries'][0] === 'worker-1' ? '2026-01-01' : '2026-06-01')];
-});
-assert(count($transport->searchEffectiveRange('sample-owner.worker', $rangeQueries, $from, $until, $resolutionContext)) === 2,
-    'Distinct historical snapshots must not be merged just because their resource ID matches.');
-foreach ([null, [[]]] as $invalidResult) {
-    $transport = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $invalidResult);
-    try {
-        $transport->searchEffectiveRange('sample-owner.worker', ['worker-1'], $from, $until, $resolutionContext);
-        throw new LogicException('Invalid range response accepted.');
-    } catch (RuntimeException) {}
-}
-
-// Independent searches keep their own scope, result and failure in one transport.
-$searchCalls = [];
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(
-    static function (): array { throw new LogicException('Unexpected individual call'); },
-    static function (array $bodies) use (&$searchCalls, $resolved): array {
-        $searchCalls[] = $bodies;
-        return [['status' => 200, 'result' => [$resolved->snapshot()]], ['status' => 403]];
-    },
-);
-$searches = [
-    ['resource_key' => 'sample-owner.worker', 'query' => '', 'context' => $resolutionContext, 'limit' => 100],
-    ['resource_key' => 'other.item', 'query' => 'sample', 'context' => $resolutionContext, 'limit' => 25],
-];
-$batchResult = $transport->searchBatch($searches);
-assert(count($searchCalls) === 1 && count($searchCalls[0]) === 2);
-assert($searchCalls[0][0]['context']['actor_public_id'] === $actor->publicId());
-assert($searchCalls[0][1]['context']['purpose'] === $resolutionContext->purpose);
-assert($batchResult[0]['result'][0]->snapshot() === $resolved->snapshot() && $batchResult[1] === ['status' => 403]);
-assert($transport->searchBatch([]) === [] && count($searchCalls) === 1);
-$chunkSizes = [];
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [],
-    static function (array $chunk) use (&$chunkSizes): array {
-        $chunkSizes[] = count($chunk);
-        return array_fill(0, count($chunk), ['status' => 200, 'result' => []]);
-    });
-assert(count($transport->searchBatch(array_fill(0, 5, $searches[0]))) === 5 && $chunkSizes === [2, 2, 1]);
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$searchCalls, $resolved): array {
-    $searchCalls[] = $body;
-    if ($body['resource_key'] === 'other.item') throw new RuntimeException('rejected');
-    return [$resolved->snapshot()];
-});
-try {
-    $transport->searchBatch($searches);
-    throw new LogicException('Individual fallback must propagate its original error.');
-} catch (RuntimeException $error) {
-    assert($error->getMessage() === 'rejected');
-}
-$transport = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [], static fn () => [['status' => 200, 'result' => []]]);
-try {
-    $transport->searchBatch($searches);
-    throw new LogicException('Incomplete batch response accepted.');
-} catch (RuntimeException) {}
-
-// Exact reads can opt in to protected fields without changing public snapshots.
-$protectedWire = [];
-$protectedAt = $boundedResolutionContext->asOf;
-$protectedReference = new ResolvedResourceReference('sample-owner', 'sample-owner.worker', 'worker', 'Synthetic', null, [], $protectedAt,
-    protectedValues: ['synthetic' => 'private-fixture']);
-$protectedSnapshot = [...$protectedReference->snapshot(), 'protected_values' => $protectedReference->protectedValues()];
-$protectedClient = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$protectedWire, $protectedSnapshot): mixed {
-    $protectedWire[] = $body;
-    return $body['method'] === 'resolve' ? $protectedSnapshot : ['worker' => $protectedSnapshot];
-});
-$oneProtected = $protectedClient->resolve('sample-owner.worker', 'worker', $boundedResolutionContext);
-$manyProtected = $protectedClient->resolveMany('sample-owner.worker', ['worker'], $boundedResolutionContext);
-assert($oneProtected->hasProtectedValues() && $manyProtected['worker']->hasProtectedValues());
-assert($oneProtected->protectedValues() === $manyProtected['worker']->protectedValues());
-assert(($protectedWire[0]['context']['include_protected_values'] ?? null) === true);
-assert(($protectedWire[0]['standard_query'] ?? null) === true);
-assert(! str_contains(json_encode($oneProtected->snapshot(), JSON_THROW_ON_ERROR), 'private-fixture'));
-foreach (['search', 'searchPage'] as $method) {
-    try { $protectedClient->{$method}('sample-owner.worker', '', $boundedResolutionContext); throw new LogicException('Protected search accepted.'); }
-    catch (RuntimeException $error) { assert(str_contains($error->getMessage(), 'only for exact')); }
-}
-assert(count($protectedWire) === 2);
-$unexpectedProtected = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $protectedSnapshot);
-try { $unexpectedProtected->resolve('sample-owner.worker', 'worker', $resolutionContext); throw new LogicException('Unrequested protected values accepted.'); }
-catch (RuntimeException $error) { assert($error->getMessage() === 'Invalid SDK resource snapshot.'); }
-$malformedProtected = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [...$protectedSnapshot, 'protected_values' => 'not-a-map']);
-try { $malformedProtected->resolve('sample-owner.worker', 'worker', $boundedResolutionContext); throw new LogicException('Malformed protected values accepted.'); }
-catch (RuntimeException $error) { assert($error->getMessage() === 'Invalid SDK resource snapshot.'); }
-echo "Protected exact reference transport passed.\n";
-
-foreach (['invalid', [...$protectedSnapshot, 'protected_values' => null],
-    [...$protectedSnapshot, 'protectedValues' => []]] as $invalidProtected) {
-    $invalidClient = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $invalidProtected);
-    try { $invalidClient->resolve('sample-owner.worker', 'worker', $boundedResolutionContext); throw new LogicException('Invalid protected response accepted.'); }
-    catch (RuntimeException $error) { assert($error->getMessage() === 'Invalid SDK resource snapshot.'); }
-}
-$extraClient = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => ['other' => $protectedSnapshot]);
-try { $extraClient->resolveMany('sample-owner.worker', ['worker'], $boundedResolutionContext); throw new LogicException('Unexpected ID accepted.'); }
-catch (RuntimeException $error) { assert($error->getMessage() === 'Invalid SDK resource snapshot.'); }
-$wrongClient = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $protectedSnapshot);
-try { $wrongClient->resolve('sample-owner.worker', 'other', $boundedResolutionContext); throw new LogicException('Wrong ID accepted.'); }
-catch (RuntimeException $error) { assert($error->getMessage() === 'Invalid SDK resource snapshot.'); }
-$legacyAttempts = 0;
-$legacyHost = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$legacyAttempts): never {
-    $legacyAttempts++;
-    assert(($body['context']['include_protected_values'] ?? null) === true);
-    throw new \Symfony\Component\HttpKernel\Exception\HttpException(422);
-});
-try { $legacyHost->resolve('sample-owner.worker', 'worker', $boundedResolutionContext); throw new LogicException('Legacy rejection ignored.'); }
-catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $error) { assert($error->getStatusCode() === 422); }
-assert($legacyAttempts === 1);
 $complete = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use ($resolved) {
     if ($body['method'] !== 'searchCompleteEffectiveRange' || $body['queries'] !== ['first', 'second']) {
         throw new RuntimeException('Complete range request changed unexpectedly.');
     }
     return [$resolved->snapshot()];
 });
-$completeResult = $complete->searchCompleteEffectiveRange('sample-owner.worker', ['first', 'second'], new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2026-12-31'), $resolutionContext);
-if (count($completeResult) !== 1 || $completeResult[0]->resourceId !== 'worker-01') {
-    throw new RuntimeException('Complete range response changed unexpectedly.');
-}
 $unsupported = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => null);
-if ($unsupported->searchCompleteEffectiveRange('sample-owner.worker', ['first'], new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2026-12-31'), $resolutionContext) !== null) {
-    throw new RuntimeException('Unsupported complete range was not preserved.');
-}
 $invalidComplete = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [$resolved->snapshot(), $resolved->snapshot()]);
-try {
-    $invalidComplete->searchCompleteEffectiveRange('sample-owner.worker', ['first'], new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2026-12-31'), $resolutionContext);
-    throw new RuntimeException('Duplicate complete range reference accepted.');
-} catch (RuntimeException $error) {
-    if ($error->getMessage() === 'Duplicate complete range reference accepted.') throw $error;
-}
 $completeFrom = new DateTimeImmutable('2026-01-01');
 $completeUntil = new DateTimeImmutable('2026-12-31');
 $completeStandard = $complete->query('sample-owner.worker', $resolutionContext)->searches(['first', 'second'])
     ->effectiveRange($completeFrom, $completeUntil)->complete()->get();
-assert($completeStandard['status'] === 'success' && $completeStandard['data'][0]->snapshot() === $completeResult[0]->snapshot());
+assert($completeStandard['status'] === 'success' && $completeStandard['data'][0]->snapshot() === $resolved->snapshot());
 $completeUnavailable = $unsupported->query('sample-owner.worker', $resolutionContext)->searches(['first'])
     ->effectiveRange($completeFrom, $completeUntil)->complete()->get();
 assert($completeUnavailable['status'] === 'error' && $completeUnavailable['error']['code'] === 'COMPLETE_RANGE_UNAVAILABLE');
@@ -809,8 +457,7 @@ $extraArgumentCalls = [
     fn () => $queryBase->asOf($from, 'unexpected'),
     fn () => $queryBase->effectiveThrough($until, 'unexpected'),
     fn () => $queryBase->orderBy('id', 'asc', 'unexpected'),
-    fn () => $queryBase->allowLegacyContextFilters('unexpected'),
-    fn () => $queryBase->options([], 'unexpected'),
+    fn () => $queryBase->useProviderFilters('unexpected'),
     fn () => $queryBase->get('unexpected'),
     fn () => $queryBase->snapshot($queryClient, 'unexpected'),
     fn () => $builderBatch->allowSharedFailure('unexpected'),
@@ -833,12 +480,42 @@ assert($queryBase->where('id', 'one')->where('id', 'two')->get()['error']['code'
 assert($queryBase->whereIn('id', ['one'])->whereIn('id', ['two'])->get()['error']['code'] === 'INVALID_ARGUMENT');
 assert($queryBase->search('one')->search('two')->get()['error']['code'] === 'INVALID_ARGUMENT');
 assert($queryBase->search('')->page(1, 5)->page(2, 5)->get()['error']['code'] === 'INVALID_ARGUMENT');
+assert($queryBase->page(1, 10)->get()['page']['perPage'] === 10 && end($queryWire)['query'] === '');
+assert($queryBase->limit(10)->get()['status'] === 'success' && end($queryWire)['method'] === 'search'
+    && end($queryWire)['limit'] === 10 && end($queryWire)['query'] === '');
+$bounded = $queryBase->where('active', false)->whereIn('count', [0, 2])->orderBy('label')->limit(10);
+$boundedResult = $bounded->get();
+assert($boundedResult['page']['perPage'] === 10 && end($queryWire)['method'] === 'searchPageWithSchema'
+    && end($queryWire)['context']['filters'] === ['active' => '0', 'count' => ['0', '2']]
+    && end($queryWire)['context']['sort'] === 'label');
+assert($queryClient->queryBatch([$bounded])->get()['data'][0] == $boundedResult);
+assert($queryBase->whereIn('active', [true, false])->limit(100)->get()['page']['perPage'] === 100
+    && end($queryWire)['context']['filters'] === ['active' => ['1', '0']]);
+assert($queryBase->where('code', '001')->get()['status'] === 'success' && end($queryWire)['context']['filters']['code'] === '001');
+foreach ([$queryBase->effectiveRange($from, $until)->page(1), $queryBase->page(1)->effectiveRange($from, $until)] as $rangePage) {
+    assert($rangePage->get()['page']['perPage'] === 500);
+}
+assert($queryBase->effectiveRange($from, $until)->page(1, 25)->get()['page']['perPage'] === 25);
+$beforeInvalid = count($queryWire);
+$beforeBatchInvalid = count($queryBatchWire);
+foreach ([$queryBase->search(str_repeat('x', 161)), $queryBase->limit(0), $queryBase->limit(-1), $queryBase->limit(101), $queryBase->page(0),
+    $queryBase->page(1, 0), $queryBase->page(100001), $queryBase->effectiveRange($from, $until)->page(1, 1001),
+    $queryBase->effectiveRange($until, $from)->page(1),
+    $bounded->page(1), $queryBase->where('active', true)->limit(101), $queryBase->where('active', true)->limit(0),
+    $queryBase->where('count', null), $queryBase->where('id', false), $queryBase->whereIn('id', [1, 2])] as $invalid) {
+    $failure = $invalid->get();
+    assert($failure['error']['code'] === 'INVALID_ARGUMENT');
+    assert($queryClient->queryBatch([$invalid, $invalid])->allowSharedFailure()->get()['data'] === [$failure, $failure]);
+}
+assert(count($queryWire) === $beforeInvalid && count($queryBatchWire) === $beforeBatchInvalid);
+assert($queryBase->limit(100)->get()['status'] === 'success');
+assert($queryBase->effectiveRange($from, $until)->page(1, 1000)->get()['page']['perPage'] === 1000);
 $filteredQuery = $queryBase->whereIn('state', ['active', 'planned'])->orderBy('label', 'desc')->get();
 assert($filteredQuery['status'] === 'success' && end($queryWire)['method'] === 'searchPageWithSchema');
 assert(end($queryWire)['context']['filters']['state'] === ['active', 'planned'] && end($queryWire)['context']['sort'] === '-label');
-assert($queryBase->where('state', 'active')->options(['_query_schema' => false])->get()['status'] === 'success'
+assert($queryBase->where('state', 'active')->get()['status'] === 'success'
     && end($queryWire)['method'] === 'searchPageWithSchema');
-assert($queryBase->where('state', 'active')->allowLegacyContextFilters()->get()['status'] === 'success'
+assert($queryBase->where('state', 'active')->useProviderFilters()->get()['status'] === 'success'
     && end($queryWire)['method'] === 'searchPageWithSchema');
 assert($queryBase->where('id', 'one')->where('state', 'active')->get()['error']['code'] === 'UNSUPPORTED_IMPLEMENTATION');
 $strictContext = new ResourceReferenceResolutionContext($resolutionContext->legalEntity, $resolutionContext->actor,
@@ -854,7 +531,7 @@ $unboundedStrict = new ResourceReferenceResolutionContext($resolutionContext->le
 $before = count($queryWire);
 assert($queryClient->query('sample-owner.worker', $unboundedStrict)->where('id', 'one')->get()['error']['code'] === 'UNSUPPORTED_IMPLEMENTATION'
     && count($queryWire) === $before);
-assert($strictId->allowLegacyContextFilters()->get()['status'] === 'success'
+assert($strictId->useProviderFilters()->get()['status'] === 'success'
     && end($queryWire)['method'] === 'resolve' && end($queryWire)['context']['filters'] === ['state' => 'active']);
 $strictPage = $queryClient->query('sample-owner.worker', $strictContext)->search('')->page(1, 5)->get();
 assert($strictPage['status'] === 'success' && end($queryWire)['method'] === 'searchPageWithSchema');
@@ -866,7 +543,7 @@ assert($grouped['status'] === 'success' && count($queryWire) - $before === 1
 $singleGrouped = $queryClient->queryBatch([$strictGroup])->allowSharedFailure()->get();
 assert($singleGrouped['data'][0]['data'][0]->snapshot() === $strictGroup->get()['data'][0]->snapshot());
 $before = count($queryWire);
-$mixedModes = $queryClient->queryBatch([$strictGroup->allowLegacyContextFilters(), $strictGroup])->allowSharedFailure()->get();
+$mixedModes = $queryClient->queryBatch([$strictGroup->useProviderFilters(), $strictGroup])->allowSharedFailure()->get();
 assert($mixedModes['status'] === 'success' && count($queryWire) - $before === 2
     && array_column(array_slice($queryWire, -2), 'method') === ['resolveMany', 'resolveManyGroupedWithSchema']);
 $individualWire = [];
@@ -886,71 +563,126 @@ $independent = $individualClient->queryBatch([
 assert($independent['status'] === 'success' && $individualWire === ['resolveMany', 'resolveMany']);
 $individualWire = [];
 $legacyIndependent = $individualClient->queryBatch([
-    $individualClient->query('sample-owner.worker', $strictContext)->whereIn('id', ['one'])->allowLegacyContextFilters(),
-    $individualClient->query('other.item', $strictContext)->whereIn('id', ['two'])->allowLegacyContextFilters(),
+    $individualClient->query('sample-owner.worker', $strictContext)->whereIn('id', ['one'])->useProviderFilters(),
+    $individualClient->query('other.item', $strictContext)->whereIn('id', ['two'])->useProviderFilters(),
 ])->allowSharedFailure()->get();
 assert($legacyIndependent['status'] === 'success' && $individualWire === ['resolveMany', 'resolveMany']);
 $queryWire = [];
-$one = $queryClient->query('sample-owner.worker', $resolutionContext)->options(['id' => 'one'])->get();
-$legacyOne = $queryClient->resolve('sample-owner.worker', 'one', $resolutionContext);
+$one = $queryClient->query('sample-owner.worker', $resolutionContext)->where('id', 'one')->get();
 $standardWire = $queryWire[0];
 assert($standardWire['standard_query'] === true);
 unset($standardWire['standard_query']);
-assert(array_keys($one) === $keys && $one['status'] === 'success' && $one['data'][0]->snapshot() === $legacyOne->snapshot()
-    && $one['page'] === null && $one['error'] === null && $standardWire === $queryWire[1]);
-assert($queryClient->query('sample-owner.worker', $resolutionContext)->options(['id' => 'missing'])->get()['data'] === []);
+assert(array_keys($one) === $keys && $one['status'] === 'success' && $one['data'][0]->snapshot() === $rangeReference('one', $resolutionContext->asOf->format(DATE_ATOM))
+    && $one['page'] === null && $one['error'] === null && $standardWire['resource_id'] === 'one');
+assert($queryClient->query('sample-owner.worker', $resolutionContext)->where('id', 'missing')->get()['data'] === []);
+$assignmentCalls = 0;
+$assignments = new \Nexia\ResourceReference\TransportResourceReferences(
+    static function (array $body) use (&$assignmentCalls, $legalEntity): array {
+        $assignmentCalls++;
+        assert($body['standard_query'] === true && $body['resource_ids'] === ['a', 'missing', 'foreign', 'b']);
+        assert($body['context']['legal_entity_public_id'] === $legalEntity->publicId());
+        $records = [];
+        foreach (['b', 'foreign', 'a'] as $id) {
+            $records[$id] = (new ResolvedResourceReference('core', WorkforceAssignments::KEY, $id, 'Assignment', null,
+                ['legal_entity_public_id' => $id === 'foreign' ? 'another-entity' : $legalEntity->publicId()],
+                new DateTimeImmutable($body['context']['as_of'])))->snapshot();
+        }
+        return $records;
+    },
+);
+$assignmentRows = WorkforceAssignments::resolve($assignments, $actor, $legalEntity, 'sample.assignment', array_map(
+    static fn ($id) => ['id' => $id, 'from' => $from, 'through' => $until],
+    ['first' => 'a', 2 => 'missing', 3 => 'foreign', 8 => 'b', 'again' => 'a'],
+));
+assert($assignmentCalls === 1 && array_keys($assignmentRows) === ['first', 8, 'again']);
+assert(array_column($assignmentRows, 'resource_id') === ['a', 'b', 'a']);
+$deniedAssignments = new \Nexia\ResourceReference\TransportResourceReferences(
+    static fn () => throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'private upstream details'),
+);
+try {
+    WorkforceAssignments::resolve($deniedAssignments, $actor, $legalEntity, 'sample.assignment', [['id' => 'a', 'from' => $from]]);
+    throw new RuntimeException('A failed assignment read cannot become an empty selection.');
+} catch (\Nexia\ResourceReference\ReferenceQueryFailure $failure) {
+    assert($failure->queryCode === 'FORBIDDEN' && $failure->httpStatus === 403);
+}
 $ids = array_map(fn ($i) => 'id-'.$i, range(1, 205));
-$many = $queryClient->query('sample-owner.worker', $resolutionContext)->options(['ids' => [...$ids, 'missing', 'id-1']])->get();
-$legacyMany = $queryClient->resolveMany('sample-owner.worker', [...$ids, 'missing', 'id-1'], $resolutionContext);
-assert(count($many['data']) === 205 && array_map(fn ($r) => $r->snapshot(), $many['data']) === array_map(fn ($r) => $r->snapshot(), array_values($legacyMany)));
-assert($queryClient->query('sample-owner.worker', $resolutionContext)->options(['ids' => []])->get()['data'] === []);
-$list = $queryClient->query('sample-owner.worker', $resolutionContext)->options(['search' => 'example'])->get();
-assert($list['data'][0]->snapshot() === $queryClient->search('sample-owner.worker', 'example', $resolutionContext)[0]->snapshot());
-$page = $queryClient->query('sample-owner.worker', $resolutionContext)->options(['search' => 'example', 'page' => 1])->get();
-$legacyPage = $queryClient->searchPage('sample-owner.worker', 'example', $resolutionContext);
-assert($page['data'][0]->snapshot() === $legacyPage->items[0]->snapshot()
+$many = $queryClient->query('sample-owner.worker', $resolutionContext)->whereIn('id', [...$ids, 'missing', 'id-1'])->get();
+assert(array_column($many['data'], 'resourceId') === $ids);
+assert($queryClient->query('sample-owner.worker', $resolutionContext)->whereIn('id', [])->get()['data'] === []);
+$list = $queryClient->query('sample-owner.worker', $resolutionContext)->search('example')->get();
+assert($list['data'][0]->resourceId === 'search-result');
+$page = $queryClient->query('sample-owner.worker', $resolutionContext)->search('example')->page(1)->get();
+assert($page['data'][0]->resourceId === 'page-result'
     && $page['page'] === ['number' => 1, 'last' => 1, 'perPage' => 25, 'total' => 1, 'hasMore' => false]);
-$range = $queryClient->query('sample-owner.worker', $resolutionContext)->options(['queries' => ['one'], 'from' => $from, 'until' => $until])->get();
-assert($range['data'][0]->snapshot() === $queryClient->searchEffectiveRange('sample-owner.worker', ['one'], $from, $until, $resolutionContext)[0]->snapshot());
+$range = $queryClient->query('sample-owner.worker', $resolutionContext)->searches(['one'])->effectiveRange($from, $until)->get();
+assert($range['data'][0]->resourceId === 'one');
 $normalizedWire = [];
 $normalizedRange = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$normalizedWire): array {
     $normalizedWire[] = $body;
     return [];
 });
-$normalizedResult = $normalizedRange->query('sample-owner.worker', $resolutionContext)->options(['queries' => ['', '  ', ' one ', 'one'], 'from' => $from, 'until' => $until, 'limit' => 50000])->get();
+$normalizedResult = $normalizedRange->query('sample-owner.worker', $resolutionContext)->searches(['', '  ', ' one ', 'one'])->effectiveRange($from, $until)->limit(50000)->get();
 assert($normalizedResult['status'] === 'success' && $normalizedResult['data'] === []);
 assert($normalizedWire[0]['queries'] === ['', '  ', ' one ', 'one'] && $normalizedWire[0]['limit'] === 50000);
-$normalizedRange->searchEffectiveRange('sample-owner.worker', ['', '  ', ' one ', 'one'], $from, $until, $resolutionContext, 50000);
-assert($normalizedWire[1]['queries'] === $normalizedWire[0]['queries']);
-$emptyResult = $normalizedRange->query('sample-owner.worker', $resolutionContext)->options(['queries' => ['', '  '], 'from' => $from, 'until' => $until])->get();
-assert($emptyResult['status'] === 'success' && $emptyResult['data'] === [] && count($normalizedWire) === 3
-    && $normalizedWire[2]['queries'] === ['', '  ']);
-$tooLarge = $normalizedRange->query('sample-owner.worker', $resolutionContext)->options(['queries' => ['one'], 'from' => $from, 'until' => $until, 'limit' => 100001])->get();
-assert($tooLarge['error']['code'] === 'INVALID_ARGUMENT' && count($normalizedWire) === 3);
-$rangePage = $queryClient->query('sample-owner.worker', $resolutionContext)->options(['from' => $from, 'until' => $until])->get();
-assert($rangePage['data'][0]->snapshot() === $queryClient->searchEffectiveRangePage('sample-owner.worker', $from, $until, $resolutionContext)->items[0]->snapshot());
-$unavailable = $queryClient->query('sample-owner.worker', $resolutionContext)->options(['search' => '', 'page' => 9])->get();
+$emptyResult = $normalizedRange->query('sample-owner.worker', $resolutionContext)->searches(['', '  '])->effectiveRange($from, $until)->get();
+assert($emptyResult['status'] === 'success' && $emptyResult['data'] === [] && count($normalizedWire) === 2
+    && $normalizedWire[1]['queries'] === ['', '  ']);
+$tooLarge = $normalizedRange->query('sample-owner.worker', $resolutionContext)->searches(['one'])->effectiveRange($from, $until)->limit(100001)->get();
+assert($tooLarge['error']['code'] === 'INVALID_ARGUMENT' && count($normalizedWire) === 2);
+$rangePage = $queryClient->query('sample-owner.worker', $resolutionContext)->effectiveRange($from, $until)->get();
+assert($rangePage['data'][0]->resourceId === 'page-result' && $rangePage['page']['perPage'] === 500);
+// Migrating a range page must keep the old 500-row window on every request.
+foreach ([0, 1, 499, 500, 501] as $rowCount) {
+    $records = array_map(static fn ($id) => $rangeReference('worker-'.$id), array_keys(array_fill(0, $rowCount, true)));
+    $window = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use ($records, $rowCount, $from, $until): array {
+        assert($body['method'] === 'searchEffectiveRangePage' && $body['per_page'] === 500);
+        assert($body['from'] === $from->format(DATE_ATOM) && $body['until'] === $until->format(DATE_ATOM));
+        return ['items' => array_slice($records, ($body['page'] - 1) * 500, 500), 'current_page' => $body['page'],
+            'last_page' => $rowCount > 500 ? 2 : 1, 'per_page' => 500, 'total' => $rowCount];
+    });
+    $selector = $window->query('sample-owner.worker', $resolutionContext)->effectiveRange($from, $until);
+    $seen = [];
+    for ($number = 1; $number <= ($rowCount > 500 ? 2 : 1); $number++) {
+        $newPage = $selector->page($number, 500)->get();
+        assert($newPage['status'] === 'success' && $newPage['page']['total'] === $rowCount
+            && $newPage['page']['hasMore'] === ($number * 500 < $rowCount));
+        assert(array_map(fn ($item) => $item->snapshot(), $newPage['data']) === array_slice($records, ($number - 1) * 500, 500));
+        array_push($seen, ...array_column($newPage['data'], 'resourceId'));
+    }
+    assert(count($seen) === $rowCount && count(array_unique($seen)) === $rowCount);
+}
+assert($queryClient->query('sample-owner.worker', $resolutionContext)->effectiveRange($from, $until)
+    ->page(9, 500)->get()['error']['code'] === 'PAGE_UNAVAILABLE');
+$unavailable = $queryClient->query('sample-owner.worker', $resolutionContext)->search('')->page(9)->get();
 assert($unavailable === ['status' => 'error', 'data' => [], 'page' => null, 'error' => ['code' => 'PAGE_UNAVAILABLE', 'httpStatus' => null]]);
-$bad = $queryClient->query('sample-owner.worker', $resolutionContext)->options(['id' => 'one', 'search' => 'conflicting'])->get();
+$bad = $queryClient->query('sample-owner.worker', $resolutionContext)->where('id', 'one')->search('conflicting')->get();
 assert($bad['status'] === 'error' && $bad['error']['code'] === 'INVALID_ARGUMENT' && $bad['data'] === []);
 $denied = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'private upstream details'));
-$deniedResult = $denied->query('sample-owner.worker', $resolutionContext)->options(['id' => 'one'])->get();
+$deniedResult = $denied->query('sample-owner.worker', $resolutionContext)->where('id', 'one')->get();
 assert($deniedResult['error'] === ['code' => 'FORBIDDEN', 'httpStatus' => 403]
     && ! str_contains(json_encode($deniedResult, JSON_THROW_ON_ERROR), 'private upstream details'));
-try { $denied->resolve('sample-owner.worker', 'one', $resolutionContext); throw new LogicException('Legacy denial must propagate.'); }
-catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) { assert($error->getStatusCode() === 403); }
 $batchContext = new ResourceReferenceResolutionContext($resolutionContext->legalEntity, $resolutionContext->actor,
     new DateTimeImmutable('2026-01-01'), $resolutionContext->purpose, $resolutionContext->operatingUnit,
     effectiveThrough: new DateTimeImmutable('2026-01-31'), filters: ['state' => ['active']]);
 $batchContext2 = new ResourceReferenceResolutionContext($resolutionContext->legalEntity, $resolutionContext->actor,
     new DateTimeImmutable('2026-02-01'), $resolutionContext->purpose, $resolutionContext->operatingUnit,
     effectiveThrough: new DateTimeImmutable('2026-02-28'), filters: ['state' => ['planned']]);
-$entry = static fn ($context, $options) => ['resource_key' => 'sample-owner.worker', 'context' => $context,
-    'options' => [...$options, '_allow_legacy_context_filters' => true]];
+$valid = $queryClient->query('sample-owner.worker', $resolutionContext)->where('id', 'one');
+$otherOwner = $individualClient->query('sample-owner.worker', $resolutionContext)->where('id', 'other');
+$raw = ['resource_key' => 'sample-owner.worker', 'context' => $resolutionContext, 'options' => ['id' => 'one']];
+$before = [count($queryWire), count($individualWire), count($queryBatchWire)];
+foreach ([$raw, $otherOwner, null] as $invalidRequest) {
+    $rejected = $queryClient->queryBatch([$valid, $invalidRequest])->allowSharedFailure()->get();
+    assert(($rejected['error']['code'] ?? null) === 'INVALID_BATCH' && $rejected['data'] === []);
+}
+assert($before === [count($queryWire), count($individualWire), count($queryBatchWire)]);
 $batch = $queryClient->queryBatch([
-    $entry($batchContext, ['ids' => ['first']]), $entry($batchContext2, ['ids' => ['second']]),
-    $entry($batchContext, ['search' => 'one']), $entry($batchContext2, ['search' => 'two']),
-    $entry($batchContext, ['id' => 'last']), $entry($batchContext, ['id' => 'x', 'search' => 'bad']),
+    $queryClient->query('sample-owner.worker', $batchContext)->useProviderFilters()->whereIn('id', ['first']),
+    $queryClient->query('sample-owner.worker', $batchContext2)->useProviderFilters()->whereIn('id', ['second']),
+    $queryClient->query('sample-owner.worker', $batchContext)->useProviderFilters()->search('one'),
+    $queryClient->query('sample-owner.worker', $batchContext2)->useProviderFilters()->search('two'),
+    $queryClient->query('sample-owner.worker', $batchContext)->useProviderFilters()->where('id', 'last'),
+    $queryClient->query('sample-owner.worker', $batchContext)->useProviderFilters()->where('id', 'x')->search('bad'),
 ])->allowSharedFailure()->get();
 assert(array_keys($batch) === $keys && $batch['status'] === 'partial' && $batch['error'] === null && $batch['page'] === null);
 assert(array_column($batch['data'], 'status') === ['success', 'success', 'success', 'error', 'success', 'error']);
@@ -968,19 +700,17 @@ for ($day = 1; $day <= 31; $day++) {
     $datedGroups['day-'.$day] = $group;
     $context = new ResourceReferenceResolutionContext($resolutionContext->legalEntity, $resolutionContext->actor,
         $date, $resolutionContext->purpose, $resolutionContext->operatingUnit, effectiveThrough: $date);
-    $datedRequests[] = $entry($context, ['ids' => ['worker']]);
+    $datedRequests[] = $queryClient->query('sample-owner.worker', $context)->useProviderFilters()->whereIn('id', ['worker']);
 }
-$before = count($queryWire);
-$legacyDated = $queryClient->resolveManyGrouped('sample-owner.worker', $datedGroups, $resolutionContext);
-assert(count($queryWire) - $before === 1);
 $before = count($queryWire);
 $standardDated = $queryClient->queryBatch($datedRequests)->allowSharedFailure()->get();
 assert($standardDated['status'] === 'success' && count($queryWire) - $before === 1);
-foreach (array_values($legacyDated) as $index => $references) {
-    assert(array_values($references)[0]->snapshot() === $standardDated['data'][$index]['data'][0]->snapshot());
+assert(count($standardDated['data']) === count($datedGroups));
+foreach (array_values($datedGroups) as $index => $group) {
+    assert($standardDated['data'][$index]['data'][0]->asOf == $group['as_of']);
 }
 $tooLargeResponse = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => throw new \Symfony\Component\HttpKernel\Exception\HttpException(413));
-$tooLargeResult = $tooLargeResponse->query('sample-owner.worker', $resolutionContext)->options(['queries' => ['one'], 'from' => $from, 'until' => $until, 'limit' => 50000])->get();
+$tooLargeResult = $tooLargeResponse->query('sample-owner.worker', $resolutionContext)->searches(['one'])->effectiveRange($from, $until)->limit(50000)->get();
 assert($tooLargeResult['status'] === 'error' && $tooLargeResult['error']['code'] === 'TOO_LARGE' && $tooLargeResult['data'] === []);
 // Standard reads reject substituted identities and dates without exposing snapshots.
 $at = $resolutionContext->asOf->format(DATE_ATOM);
@@ -990,13 +720,13 @@ foreach ([
     $rangeReference('one', '2020-01-01'),
 ] as $invalidSnapshot) {
     $untrusted = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $invalidSnapshot);
-    $invalid = $untrusted->query('sample-owner.worker', $resolutionContext)->options(['id' => 'one'])->get();
+    $invalid = $untrusted->query('sample-owner.worker', $resolutionContext)->where('id', 'one')->get();
     assert($invalid['status'] === 'error' && $invalid['error']['code'] === 'QUERY_FAILED' && $invalid['data'] === []);
 }
 $extra = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => ['other' => $rangeReference('other', $at)]);
-assert($extra->query('sample-owner.worker', $resolutionContext)->options(['ids' => ['one']])->get()['status'] === 'error');
+assert($extra->query('sample-owner.worker', $resolutionContext)->whereIn('id', ['one'])->get()['status'] === 'error');
 $wrongSearch = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [$rangeReference('one', '2020-01-01')]);
-assert($wrongSearch->query('sample-owner.worker', $resolutionContext)->options(['search' => 'one'])->get()['status'] === 'error');
+assert($wrongSearch->query('sample-owner.worker', $resolutionContext)->search('one')->get()['status'] === 'error');
 $protectedCalls = [];
 $protectedTransport = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$protectedCalls): mixed {
     $protectedCalls[] = $body['method'];
@@ -1006,12 +736,12 @@ $protectedTransport = new \Nexia\ResourceReference\TransportResourceReferences(s
     $snapshot = [...$reference->snapshot(), 'protected_values' => $reference->protectedValues()];
     return $body['method'] === 'resolve' ? $snapshot : [$id => $snapshot];
 });
-$protectedResult = $protectedTransport->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'one')->allowLegacyContextFilters()->get();
+$protectedResult = $protectedTransport->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'one')->useProviderFilters()->get();
 assert($protectedResult['status'] === 'success' && $protectedResult['data'][0]->hasProtectedValues());
 $protectedBatch = $protectedTransport->queryBatch([
-    ['resource_key' => 'sample-owner.worker', 'context' => $boundedResolutionContext, 'options' => ['ids' => ['one'], '_allow_legacy_context_filters' => true]],
-    ['resource_key' => 'sample-owner.worker', 'context' => $boundedResolutionContext, 'options' => ['id' => 'two', '_allow_legacy_context_filters' => true]],
-    ['resource_key' => 'sample-owner.worker', 'context' => $boundedResolutionContext, 'options' => ['search' => 'x', '_allow_legacy_context_filters' => true]],
+    $protectedTransport->query('sample-owner.worker', $boundedResolutionContext)->useProviderFilters()->whereIn('id', ['one']),
+    $protectedTransport->query('sample-owner.worker', $boundedResolutionContext)->useProviderFilters()->where('id', 'two'),
+    $protectedTransport->query('sample-owner.worker', $boundedResolutionContext)->useProviderFilters()->search('x'),
 ])->get();
 assert($protectedBatch['status'] === 'partial' && $protectedBatch['data'][0]['data'][0]->hasProtectedValues()
     && $protectedBatch['data'][1]['data'][0]->hasProtectedValues()
@@ -1019,29 +749,73 @@ assert($protectedBatch['status'] === 'partial' && $protectedBatch['data'][0]['da
 assert($protectedCalls === ['resolve', 'resolveMany', 'resolve']);
 foreach ([['items' => []], ['items' => [], 'current_page' => 2, 'last_page' => 1, 'per_page' => 25, 'total' => 0], 'bad'] as $invalidPage) {
     $invalidTransport = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $invalidPage);
-    $invalid = $invalidTransport->query('sample-owner.worker', $resolutionContext)->options(['search' => '', 'page' => 1])->get();
+    $invalid = $invalidTransport->query('sample-owner.worker', $resolutionContext)->search('')->page(1)->get();
     assert($invalid['status'] === 'error' && $invalid['error']['code'] === 'QUERY_FAILED' && $invalid['data'] === []);
 }
+$row = $rangeReference('same', $resolutionContext->asOf->format(DATE_ATOM));
+$duplicates = new \Nexia\ResourceReference\TransportResourceReferences(
+    static fn (array $body) => $body['method'] === 'search' ? [$row, $row] :
+        ['items' => [$row, $row], 'current_page' => 1, 'last_page' => 1, 'per_page' => 2, 'total' => 2],
+    static fn () => [['status' => 200, 'result' => [$row, $row]], ['status' => 200, 'result' => [$row]]],
+);
+$search = $duplicates->query('sample-owner.worker', $resolutionContext)->search('');
+foreach ([$search, $search->page(1, 2), $search->where('active', true)->page(1, 2)] as $selector) {
+    assert($selector->get()['error']['code'] === 'QUERY_FAILED');
+}
+$partial = $duplicates->queryBatch([$search, $search])->get();
+assert($partial['status'] === 'partial' && $partial['data'][0]['error']['code'] === 'QUERY_FAILED'
+    && $partial['data'][1]['data'][0]->resourceId === 'same');
+$overLimit = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [
+    $row, $rangeReference('other', $resolutionContext->asOf->format(DATE_ATOM)),
+]);
+assert($overLimit->query('sample-owner.worker', $resolutionContext)->limit(1)->get()['error']['code'] === 'QUERY_FAILED');
+$pairedIds = new readonly class(
+    static fn () => throw new LogicException('Unexpected fallback'),
+    static fn () => [
+        ['status' => 200, 'result' => ['01' => $rangeReference('01', $resolutionContext->asOf->format(DATE_ATOM))]],
+        ['status' => 200, 'result' => ['other' => $rangeReference('other', $resolutionContext->asOf->format(DATE_ATOM))]],
+    ],
+) extends \Nexia\ResourceReference\TransportResourceReferences {
+    protected function supportsReferenceIdBatch(): bool { return true; }
+};
+$exact = $pairedIds->query('sample-owner.worker', $resolutionContext);
+$pairResult = $pairedIds->queryBatch([$exact->whereIn('id', ['01']), $exact->whereIn('id', ['1'])])->get();
+assert($pairResult['status'] === 'partial' && $pairResult['data'][0]['data'][0]->resourceId === '01'
+    && $pairResult['data'][1]['error']['code'] === 'QUERY_FAILED');
+$fractional = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => new ResolvedResourceReference(
+    'sample-owner', 'sample-owner.worker', 'one', 'Worker', null, [], $resolutionContext->asOf->modify('+1 microsecond'),
+));
+assert($fractional->query('sample-owner.worker', $resolutionContext)->where('id', 'one')->get()['error']['code'] === 'QUERY_FAILED');
 $unsafeFailure = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => throw new \Nexia\ResourceReference\ReferenceQueryFailure('private-upstream-detail', 999));
-$unsafeResult = $unsafeFailure->query('sample-owner.worker', $resolutionContext)->options(['id' => 'one'])->get();
+$unsafeResult = $unsafeFailure->query('sample-owner.worker', $resolutionContext)->where('id', 'one')->get();
 assert($unsafeResult['error'] === ['code' => 'QUERY_FAILED', 'httpStatus' => null]);
 assert(! str_contains(json_encode($unsafeResult, JSON_THROW_ON_ERROR), 'private-upstream-detail'));
 $invalidGrouped = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => null);
-$badGrouped = $invalidGrouped->queryBatch([$entry($batchContext, ['ids' => ['a']]), $entry($batchContext2, ['ids' => ['b']])])->allowSharedFailure()->get();
+$badGrouped = $invalidGrouped->queryBatch([
+    $invalidGrouped->query('sample-owner.worker', $batchContext)->useProviderFilters()->whereIn('id', ['a']),
+    $invalidGrouped->query('sample-owner.worker', $batchContext2)->useProviderFilters()->whereIn('id', ['b']),
+])->allowSharedFailure()->get();
 assert($badGrouped['status'] === 'error' && array_column($badGrouped['data'], 'status') === ['error', 'error']);
 $invalidRange = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => ['unexpected-key' => $rangeReference('one')]);
-assert($invalidRange->query('sample-owner.worker', $resolutionContext)->options(['queries' => ['one'], 'from' => $from, 'until' => $until])->get()['status'] === 'error');
+assert($invalidRange->query('sample-owner.worker', $resolutionContext)->searches(['one'])->effectiveRange($from, $until)->get()['status'] === 'error');
 $emptyBatch = $queryClient->queryBatch([])->get();
 assert($emptyBatch === ['status' => 'success', 'data' => [], 'page' => null, 'error' => null]);
 $badBatch = $queryClient->queryBatch([['resource_key' => 'sample-owner.worker']])->get();
 assert($badBatch['status'] === 'error' && $badBatch['error']['code'] === 'INVALID_BATCH');
-$allDenied = $denied->queryBatch([$entry($resolutionContext, ['id' => 'one']), $entry($resolutionContext, ['id' => 'two'])])->get();
+$allDenied = $denied->queryBatch([
+    $denied->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->where('id', 'one'),
+    $denied->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->where('id', 'two'),
+])->get();
 assert($allDenied['status'] === 'error' && $allDenied['error'] === null && count($allDenied['data']) === 2);
 $failing = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use ($rangeReference): mixed {
     if ($body['method'] === 'resolveManyGrouped') throw new RuntimeException('private group failure');
     return $rangeReference($body['resource_id'], $body['context']['as_of']);
 });
-$partial = $failing->queryBatch([$entry($batchContext, ['ids' => ['a']]), $entry($batchContext2, ['ids' => ['b']]), $entry($batchContext, ['id' => 'c'])])->allowSharedFailure()->get();
+$partial = $failing->queryBatch([
+    $failing->query('sample-owner.worker', $batchContext)->useProviderFilters()->whereIn('id', ['a']),
+    $failing->query('sample-owner.worker', $batchContext2)->useProviderFilters()->whereIn('id', ['b']),
+    $failing->query('sample-owner.worker', $batchContext)->useProviderFilters()->where('id', 'c'),
+])->allowSharedFailure()->get();
 assert($partial['status'] === 'partial' && array_column($partial['data'], 'status') === ['error', 'error', 'success']
     && $partial['data'][0]['error']['code'] === 'QUERY_FAILED' && ! str_contains(json_encode($partial, JSON_THROW_ON_ERROR), 'private group failure'));
 
@@ -1056,8 +830,9 @@ $restrictedBatchSearch = new RestrictedBatchSearchFixture(static function (array
         : $rangeReference($body['resource_id'], $body['context']['as_of']);
 });
 $mixed = $restrictedBatchSearch->queryBatch([
-    $entry($resolutionContext, ['search' => 'one']), $entry($resolutionContext, ['search' => 'two']),
-    $entry($resolutionContext, ['id' => 'one']),
+    $restrictedBatchSearch->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->search('one'),
+    $restrictedBatchSearch->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->search('two'),
+    $restrictedBatchSearch->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->where('id', 'one'),
 ])->get();
 assert($mixed['status'] === 'success' && array_column($mixed['data'], 'status') === ['success', 'success', 'success']);
 assert($mixed['data'][0]['data'][0]->resourceId === 'one' && $mixed['data'][2]['data'][0]->resourceId === 'one');
@@ -1118,18 +893,27 @@ $restricted = new RestrictedReferenceQueryFixture(static function () use (&$rest
     return [$resolved->snapshot()];
 });
 assert($restricted->search('sample-owner.worker', '', $resolutionContext) === []);
-assert($restricted->query('sample-owner.worker', $resolutionContext)->options(['search' => ''])->get()['error']['code'] === 'UNSUPPORTED_IMPLEMENTATION');
+assert($restricted->query('sample-owner.worker', $resolutionContext)->search('')->get()['error']['code'] === 'UNSUPPORTED_IMPLEMENTATION');
 $restrictedBatch = $restricted->queryBatch([
-    $entry($resolutionContext, ['search' => 'first']), $entry($resolutionContext, ['search' => 'second']),
+    $restricted->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->search('first'),
+    $restricted->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->search('second'),
 ])->get();
 assert(array_column($restrictedBatch['data'], 'status') === ['error', 'error'] && $restrictedCalls === 0);
+foreach ([fn () => $queryBase->page('0'), fn () => $queryBase->page(1, '1001'), fn () => $queryBase->limit('0')] as $invalidType) {
+    try {
+        $invalidType();
+        assert(false);
+    } catch (TypeError) {
+    }
+}
+assert(! is_callable([$queryBase, 'options']) && ! method_exists($queryBase, 'allowLegacyContextFilters'));
 foreach ([
-    ['ids' => [42]], ['ids' => ['' ]],
-    ['search' => '', 'page' => '0'], ['search' => '', 'per_page' => '1001'], ['search' => '', 'limit' => '0'],
-    ['queries' => [42], 'from' => $from, 'until' => $until],
-    ['queries' => ['one'], 'from' => $until, 'until' => $from],
-] as $invalidOptions) {
-    $invalid = $queryClient->query('sample-owner.worker', $resolutionContext)->options($invalidOptions)->get();
+    $queryBase->whereIn('id', [42]), $queryBase->whereIn('id', ['']),
+    $queryBase->search('')->page(1)->limit(1),
+    $queryBase->searches([42])->effectiveRange($from, $until),
+    $queryBase->searches(['one'])->effectiveRange($until, $from),
+] as $invalidQuery) {
+    $invalid = $invalidQuery->get();
     assert($invalid['status'] === 'error' && $invalid['error']['code'] === 'INVALID_ARGUMENT');
 }
 $boundaryWire = [];
@@ -1137,21 +921,30 @@ $boundary = new \Nexia\ResourceReference\TransportResourceReferences(static func
     $boundaryWire[] = $body;
     return $body['method'] === 'resolveMany' ? [] : null;
 });
-foreach (['', ' id ', '   ', str_repeat('x', 256)] as $id) {
-    assert($boundary->resolve('sample-owner.worker', $id, $resolutionContext) === null);
-    assert($boundary->query('sample-owner.worker', $resolutionContext)->where('id', $id)->get()['status'] === 'success');
-    $standard = array_pop($boundaryWire); $legacy = array_pop($boundaryWire); unset($standard['standard_query']);
-    assert($standard === $legacy);
+foreach (['', str_repeat('x', 256)] as $id) {
+    assert($boundary->query('sample-owner.worker', $resolutionContext)->where('id', $id)->get()['error']['code'] === 'INVALID_ARGUMENT');
+    assert($boundaryWire === []);
 }
-assert($boundary->resolveMany('sample-owner.worker', ['a' => ' id ', 'b' => '   '], $resolutionContext) === []);
+foreach ([' id ', '   ', str_repeat('x', 255)] as $id) {
+    assert($boundary->query('sample-owner.worker', $resolutionContext)->where('id', $id)->get()['status'] === 'success');
+    assert(array_pop($boundaryWire)['resource_id'] === $id);
+}
 assert($boundary->query('sample-owner.worker', $resolutionContext)->whereIn('id', ['a' => ' id ', 'b' => '   '])->get()['status'] === 'success');
-$standard = array_pop($boundaryWire); $legacy = array_pop($boundaryWire); unset($standard['standard_query']);
-assert($standard === $legacy);
+assert(array_pop($boundaryWire)['resource_ids'] === [' id ', '   ']);
+foreach ([['status' => 200, 'result' => false], ['status' => 504, 'code' => 'RUNTIME_REFERENCE_DEADLINE_EXCEEDED']] as $bad) {
+    $client = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [], static fn () => [['status' => 200, 'result' => []], $bad]);
+    $selector = $client->query('sample-owner.worker', $resolutionContext)->useProviderFilters();
+    $items = $client->queryBatch([$selector->search('one'), $selector->search('two')])->get()['data'];
+    assert($items[0]['status'] === 'success' && $items[1]['error']['code'] === ($bad['code'] ?? 'QUERY_FAILED'));
+}
 $callback401 = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => throw new \Symfony\Component\HttpKernel\Exception\HttpException(401));
-assert($callback401->query('sample-owner.worker', $resolutionContext)->options(['id' => 'one'])->get()['error']
+assert($callback401->query('sample-owner.worker', $resolutionContext)->where('id', 'one')->get()['error']
     === ['code' => 'UPSTREAM_AUTHENTICATION_FAILED', 'httpStatus' => 502]);
 $callback401Batch = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [], static fn () => [['status' => 401], ['status' => 200, 'result' => []]]);
-$callback401Results = $callback401Batch->queryBatch([$entry($resolutionContext, ['search' => 'one']), $entry($resolutionContext, ['search' => 'two'])])->get();
+$callback401Results = $callback401Batch->queryBatch([
+    $callback401Batch->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->search('one'),
+    $callback401Batch->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->search('two'),
+])->get();
 assert($callback401Results['data'][0]['error'] === ['code' => 'UPSTREAM_AUTHENTICATION_FAILED', 'httpStatus' => 502]);
 $translator = new \Illuminate\Translation\Translator(new \Illuminate\Translation\ArrayLoader, 'en');
 $validator = new \Illuminate\Validation\Validator($translator, [], []);
@@ -1175,7 +968,7 @@ foreach (['RUNTIME_RESOURCE_READ_NOT_GRANTED' => 503, 'RUNTIME_REFERENCE_DEADLIN
         public function __construct(public readonly string $failureCode) { $this->upstreamStatus = null; }
     };
     $failed = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => throw $runtimeError);
-    assert($failed->query('sample-owner.worker', $resolutionContext)->options(['id' => 'one'])->get()['error']
+    assert($failed->query('sample-owner.worker', $resolutionContext)->where('id', 'one')->get()['error']
         === ['code' => $failureCode, 'httpStatus' => $status]);
 }
 $normalizedQueries = null;
@@ -1183,39 +976,29 @@ $normalized = new \Nexia\ResourceReference\TransportResourceReferences(static fu
     $normalizedQueries = $body['queries'];
     return [];
 });
-$normalized->query('sample-owner.worker', $resolutionContext)->options(['queries' => [' one ', 'one', ' two '], 'from' => $from, 'until' => $until])->get();
+$normalized->query('sample-owner.worker', $resolutionContext)->searches([' one ', 'one', ' two '])->effectiveRange($from, $until)->get();
 assert($normalizedQueries === [' one ', 'one', ' two ']);
-$normalized->searchEffectiveRange('sample-owner.worker', [' one ', 'one'], $from, $until, $resolutionContext);
-assert($normalizedQueries === [' one ', 'one']);
 $duplicateRange = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [
     $rangeReference('same-worker', '2026-01-01'), $rangeReference('same-worker', '2026-06-01'),
 ]);
-assert(count($duplicateRange->query('sample-owner.worker', $resolutionContext)->options(['queries' => ['one'], 'from' => $from, 'until' => $until])->get()['data']) === 2);
-assert(count($duplicateRange->searchEffectiveRange('sample-owner.worker', ['one'], $from, $until, $resolutionContext)) === 2);
+assert(count($duplicateRange->query('sample-owner.worker', $resolutionContext)->searches(['one'])->effectiveRange($from, $until)->get()['data']) === 2);
 $sameInstant = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [
     $rangeReference('same-worker', '2026-01-01'), $rangeReference('same-worker', '2026-01-01'),
 ]);
-assert(count($sameInstant->searchEffectiveRange('sample-owner.worker', ['one'], $from, $until, $resolutionContext)) === 1);
 assert(count($sameInstant->query('sample-owner.worker', $resolutionContext)->searches(['one'])->effectiveRange($from, $until)->get()['data']) === 1);
 $brokenInstant = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [
     $rangeReference('same-worker', '2026-01-01'), ['invalid' => true],
 ]);
-try {
-    $brokenInstant->searchEffectiveRange('sample-owner.worker', ['one'], $from, $until, $resolutionContext);
-    throw new LogicException('Malformed duplicate accepted.');
-} catch (RuntimeException $error) {
-    assert($error->getMessage() !== 'Malformed duplicate accepted.');
-}
 assert($brokenInstant->query('sample-owner.worker', $resolutionContext)->searches(['one'])->effectiveRange($from, $until)->get()['error']['code'] === 'QUERY_FAILED');
 $rangeChunkCalls = [];
 $chunkedRange = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$rangeChunkCalls, $rangeReference): array {
     $rangeChunkCalls[] = count($body['queries']);
     return [$rangeReference('same-worker', $body['queries'][0] === 'worker-1' ? '2026-01-01' : '2026-06-01')];
 });
-$chunkedResult = $chunkedRange->query('sample-owner.worker', $resolutionContext)->options(['queries' => $rangeQueries, 'from' => $from, 'until' => $until])->get();
+$chunkedResult = $chunkedRange->query('sample-owner.worker', $resolutionContext)->searches($rangeQueries)->effectiveRange($from, $until)->get();
 assert($rangeChunkCalls === [100, 100, 1] && $chunkedResult['status'] === 'success' && count($chunkedResult['data']) === 2);
 $rangeChunkCalls = [];
-assert($chunkedRange->query('sample-owner.worker', $resolutionContext)->options(['queries' => [], 'from' => $from, 'until' => $until])->get()['data'] === [] && $rangeChunkCalls === []);
+assert($chunkedRange->query('sample-owner.worker', $resolutionContext)->searches([])->effectiveRange($from, $until)->get()['data'] === [] && $rangeChunkCalls === []);
 $nullBatchCalls = [];
 $nullBatchClient = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$nullBatchCalls, $rangeReference): array {
     $nullBatchCalls[] = $body;
@@ -1223,16 +1006,16 @@ $nullBatchClient = new \Nexia\ResourceReference\TransportResourceReferences(stat
     return collect($body['resource_ids'])->mapWithKeys(fn ($id) => [$id => $rangeReference($id, $body['context']['as_of'])])->all();
 });
 $nullBatchResult = $nullBatchClient->queryBatch([
-    $entry($resolutionContext, ['ids' => ['first', 'shared']]),
-    $entry($resolutionContext, ['ids' => ['first', 'shared']]),
+    $nullBatchClient->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->whereIn('id', ['first', 'shared']),
+    $nullBatchClient->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->whereIn('id', ['first', 'shared']),
 ])->get();
 assert(count($nullBatchCalls) === 1 && $nullBatchCalls[0]['resource_ids'] === ['first', 'shared']);
 assert(array_map(fn ($r) => $r->resourceId, $nullBatchResult['data'][0]['data']) === ['first', 'shared']);
 assert(array_map(fn ($r) => $r->resourceId, $nullBatchResult['data'][1]['data']) === ['first', 'shared']);
 $nullBatchCalls = [];
 $differentOrder = $nullBatchClient->queryBatch([
-    $entry($resolutionContext, ['ids' => ['first', 'shared']]),
-    $entry($resolutionContext, ['ids' => ['shared', 'first']]),
+    $nullBatchClient->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->whereIn('id', ['first', 'shared']),
+    $nullBatchClient->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->whereIn('id', ['shared', 'first']),
 ])->get();
 assert(count($nullBatchCalls) === 2
     && array_map(fn ($r) => $r->resourceId, $differentOrder['data'][0]['data']) === ['first', 'shared']
@@ -1243,8 +1026,9 @@ $differentDate = new ResourceReferenceResolutionContext($resolutionContext->lega
 $differentFilters = new ResourceReferenceResolutionContext($resolutionContext->legalEntity, $resolutionContext->actor,
     $resolutionContext->asOf, $resolutionContext->purpose, $resolutionContext->operatingUnit, filters: ['status' => 'active']);
 $nullBatchClient->queryBatch([
-    $entry($resolutionContext, ['ids' => ['first']]), $entry($differentDate, ['ids' => ['second']]),
-    $entry($differentFilters, ['ids' => ['third']]),
+    $nullBatchClient->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->whereIn('id', ['first']),
+    $nullBatchClient->query('sample-owner.worker', $differentDate)->useProviderFilters()->whereIn('id', ['second']),
+    $nullBatchClient->query('sample-owner.worker', $differentFilters)->useProviderFilters()->whereIn('id', ['third']),
 ])->get();
 assert(count($nullBatchCalls) === 3);
 $sameDateCalls = [];
@@ -1253,7 +1037,8 @@ $sameDateClient = new \Nexia\ResourceReference\TransportResourceReferences(stati
     return collect($body['resource_ids'])->mapWithKeys(fn ($id) => [$id => $rangeReference($id, $body['context']['as_of'])])->all();
 });
 $sameDateResult = $sameDateClient->queryBatch([
-    $entry($batchContext, ['ids' => ['first']]), $entry($batchContext, ['ids' => ['first']]),
+    $sameDateClient->query('sample-owner.worker', $batchContext)->useProviderFilters()->whereIn('id', ['first']),
+    $sameDateClient->query('sample-owner.worker', $batchContext)->useProviderFilters()->whereIn('id', ['first']),
 ])->get();
 assert(count($sameDateCalls) === 1 && $sameDateCalls[0]['method'] === 'resolveMany'
     && $sameDateCalls[0]['context']['effective_through'] === $batchContext->effectiveThrough->format(DATE_ATOM)
@@ -1265,18 +1050,13 @@ $groupedClient = new \Nexia\ResourceReference\TransportResourceReferences(static
     return [];
 });
 $groupQueries = [];
-$legacyGroups = [];
 foreach (range(0, 30) as $offset) {
     $date = (new DateTimeImmutable('2026-01-01'))->modify('+'.$offset.' days');
     $selected = new ResourceReferenceResolutionContext($resolutionContext->legalEntity, $resolutionContext->actor,
         $date, $resolutionContext->purpose, $resolutionContext->operatingUnit, effectiveThrough: $date);
-    $groupQueries[] = $entry($selected, ['ids' => ['same']]);
-    $legacyGroups['day-'.$offset] = ['resource_ids' => ['same'], 'as_of' => $date];
+    $groupQueries[] = $groupedClient->query('sample-owner.worker', $selected)->useProviderFilters()->whereIn('id', ['same']);
 }
 assert($groupedClient->queryBatch($groupQueries)->allowSharedFailure()->get()['status'] === 'success' && $groupMethods === ['resolveManyGrouped']);
-$groupMethods = [];
-$groupedClient->resolveManyGrouped('sample-owner.worker', $legacyGroups, $resolutionContext);
-assert($groupMethods === ['resolveManyGrouped']);
 readonly class RestrictedGroupedReferenceQueryFixture extends \Nexia\ResourceReference\TransportResourceReferences
 {
     public function resolveManyGrouped(string $resourceKey, array $groups, ResourceReferenceResolutionContext $context): array
@@ -1289,23 +1069,26 @@ $restrictedGroup = new RestrictedGroupedReferenceQueryFixture(static function ()
     $restrictedGroupCalls++;
     return [];
 });
-$blockedGroupBatch = $restrictedGroup->queryBatch([$entry($batchContext, ['ids' => ['one']]), $entry($batchContext2, ['ids' => ['two']])])->allowSharedFailure()->get();
+$blockedGroupBatch = $restrictedGroup->queryBatch([
+    $restrictedGroup->query('sample-owner.worker', $batchContext)->useProviderFilters()->whereIn('id', ['one']),
+    $restrictedGroup->query('sample-owner.worker', $batchContext2)->useProviderFilters()->whereIn('id', ['two']),
+])->allowSharedFailure()->get();
 assert($blockedGroupBatch['status'] === 'success' && $blockedGroupBatch['error'] === null
     && array_column($blockedGroupBatch['data'], 'status') === ['success', 'success'] && $restrictedGroupCalls === 2);
-$singleGroupBatch = $restrictedGroup->queryBatch([$entry($batchContext, ['ids' => ['one']])])->get();
+$singleGroupBatch = $restrictedGroup->queryBatch([$restrictedGroup->query('sample-owner.worker', $batchContext)->useProviderFilters()->whereIn('id', ['one'])])->get();
 assert($singleGroupBatch['status'] === 'success' && $singleGroupBatch['data'][0]['data'] === [] && $restrictedGroupCalls === 3);
 $mixedBatch = $queryClient->queryBatch([
-    $entry($resolutionContext, ['queries' => ['one'], 'from' => $from, 'until' => $until]),
-    $entry($resolutionContext, ['from' => $from, 'until' => $until, 'page' => 1]),
-    $entry($resolutionContext, ['search' => 'sample', 'page' => 1]),
-    $entry($resolutionContext, ['id' => 'one']),
+    $queryClient->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->searches(['one'])->effectiveRange($from, $until),
+    $queryClient->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->effectiveRange($from, $until)->page(1, 500),
+    $queryClient->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->search('sample')->page(1),
+    $queryClient->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->where('id', 'one'),
 ])->get();
 assert($mixedBatch['status'] === 'success' && count($mixedBatch['data']) === 4
     && $mixedBatch['data'][0]['data'][0]->resourceId === 'one'
     && $mixedBatch['data'][1]['page']['number'] === 1 && $mixedBatch['data'][2]['page']['number'] === 1
     && $mixedBatch['data'][3]['data'][0]->resourceId === 'one');
 
-// Existing and standard exact reads preserve the same protected values.
+// Exact reads preserve protected values without leaking them into snapshots.
 $protectedWire = [];
 $protectedAt = $boundedResolutionContext->asOf;
 $protectedReference = new ResolvedResourceReference('sample-owner', 'sample-owner.worker', 'worker', 'Synthetic', null, [], $protectedAt,
@@ -1315,36 +1098,30 @@ $protectedClient = new \Nexia\ResourceReference\TransportResourceReferences(stat
     $protectedWire[] = $body;
     return $body['method'] === 'resolve' ? $protectedSnapshot : ['worker' => $protectedSnapshot];
 });
-$legacyOneProtected = $protectedClient->resolve('sample-owner.worker', 'worker', $boundedResolutionContext);
-$legacyManyProtected = $protectedClient->resolveMany('sample-owner.worker', ['worker'], $boundedResolutionContext);
-assert($legacyOneProtected->hasProtectedValues() && $legacyManyProtected['worker']->hasProtectedValues());
-$protectedWire = [];
-$oneProtected = $protectedClient->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'worker')->allowLegacyContextFilters()->get();
-$manyProtected = $protectedClient->query('sample-owner.worker', $boundedResolutionContext)->whereIn('id', ['worker'])->allowLegacyContextFilters()->get();
+$oneProtected = $protectedClient->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'worker')->useProviderFilters()->get();
+$manyProtected = $protectedClient->query('sample-owner.worker', $boundedResolutionContext)->whereIn('id', ['worker'])->useProviderFilters()->get();
 assert($oneProtected['data'][0]->hasProtectedValues() && $manyProtected['data'][0]->hasProtectedValues());
 assert($oneProtected['data'][0]->protectedValues() === $manyProtected['data'][0]->protectedValues());
-assert($oneProtected['data'][0]->protectedValues() === $legacyOneProtected->protectedValues());
+assert($oneProtected['data'][0]->protectedValues() === $protectedReference->protectedValues());
 assert(($protectedWire[0]['context']['include_protected_values'] ?? null) === true && count($protectedWire) === 2);
 assert(! str_contains(json_encode($oneProtected['data'][0]->snapshot(), JSON_THROW_ON_ERROR), 'private-fixture'));
 $unexpectedProtected = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $protectedSnapshot);
-try { $unexpectedProtected->resolve('sample-owner.worker', 'worker', $resolutionContext); throw new LogicException('Unrequested protected values accepted.'); }
-catch (RuntimeException $error) { assert($error->getMessage() === 'Invalid SDK resource snapshot.'); }
 foreach (['invalid', [...$protectedSnapshot, 'protected_values' => null], [...$protectedSnapshot, 'protectedValues' => []]] as $invalidProtected) {
     $invalidClient = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $invalidProtected);
-    assert($invalidClient->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'worker')->allowLegacyContextFilters()->get()['status'] === 'error');
+    assert($invalidClient->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'worker')->useProviderFilters()->get()['status'] === 'error');
 }
 $extraClient = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => ['other' => $protectedSnapshot]);
-assert($extraClient->query('sample-owner.worker', $boundedResolutionContext)->whereIn('id', ['worker'])->allowLegacyContextFilters()->get()['status'] === 'error');
+assert($extraClient->query('sample-owner.worker', $boundedResolutionContext)->whereIn('id', ['worker'])->useProviderFilters()->get()['status'] === 'error');
 $wrongClient = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => $protectedSnapshot);
-assert($wrongClient->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'other')->allowLegacyContextFilters()->get()['status'] === 'error');
+assert($wrongClient->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'other')->useProviderFilters()->get()['status'] === 'error');
 $legacyAttempts = 0;
 $legacyHost = new \Nexia\ResourceReference\TransportResourceReferences(static function () use (&$legacyAttempts): never {
     $legacyAttempts++;
     throw new \Symfony\Component\HttpKernel\Exception\HttpException(422);
 });
-$result = $legacyHost->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'worker')->allowLegacyContextFilters()->get();
+$result = $legacyHost->query('sample-owner.worker', $boundedResolutionContext)->where('id', 'worker')->useProviderFilters()->get();
 assert($result['error']['code'] === 'INVALID_QUERY' && $legacyAttempts === 1);
-echo "Protected standard and existing exact reads passed.\n";
+echo "Protected standard reads passed.\n";
 
 // Five independent contexts use two bounded exchanges and one ordinary read, in order.
 $rangeGroups = [];
@@ -1395,3 +1172,36 @@ assert($widths === [6, 6, 2]);
 $rangeGroups = [];
 $readRangePages($wideHost, $contexts, false);
 assert(array_map('count', $rangeGroups) === [1, 1, 1, 1, 1]);
+
+// Equal instants can select different business dates in the owner's timezone.
+$utc = new DateTimeImmutable('2026-01-01T16:00:00Z');
+$seoul = $utc->setTimezone(new DateTimeZone('Asia/Seoul'));
+$dateReads = [];
+$dateClient = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$dateReads): array {
+    $dateReads[] = [$body['context']['as_of'], $body['context']['effective_through']];
+    return [];
+});
+$dateQuery = static function (DateTimeImmutable $at, ?DateTimeImmutable $through) use ($dateClient, $resolutionContext) {
+    $scope = new ResourceReferenceResolutionContext(null, $resolutionContext->actor, $at, 'sample.date', effectiveThrough: $through);
+    return $dateClient->query('sample-owner.worker', $scope)->whereIn('id', ['one']);
+};
+$dates = $dateClient->queryBatch([
+    $dateQuery($utc, null), $dateQuery($seoul, null),
+    $dateQuery($utc, $utc), $dateQuery($utc, $seoul), $dateQuery(clone $utc, clone $seoul),
+])->get();
+assert($dates['status'] === 'success' && count($dates['data']) === 5);
+assert($dateReads === [
+    [$utc->format(DATE_ATOM), null], [$seoul->format(DATE_ATOM), null],
+    [$utc->format(DATE_ATOM), $utc->format(DATE_ATOM)], [$utc->format(DATE_ATOM), $seoul->format(DATE_ATOM)],
+]);
+
+$repeated = $dateClient->query('sample-owner.worker', $resolutionContext)->whereIn('id', ['a', 'a']);
+assert($repeated->snapshot($dateClient)['context'] === $resolutionContext);
+$beforeDates = count($dateReads);
+$invalidIds = $dateClient->query('sample-owner.worker', $resolutionContext)->whereIn('id', ['']);
+$invalidResults = $dateClient->queryBatch(array_fill(0, 100, $invalidIds))->get();
+assert(count($invalidResults['data']) === 100 && $invalidResults['status'] === 'error' && count($dateReads) === $beforeDates);
+$duplicateResults = $dateClient->queryBatch(array_fill(0, 100, $repeated))->get();
+assert(count($duplicateResults['data']) === 100 && count($dateReads) === $beforeDates + 1);
+$duplicateResults['data'][0]['data'][] = 'local change';
+assert($duplicateResults['data'][99]['data'] === []);

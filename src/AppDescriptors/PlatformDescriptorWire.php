@@ -38,10 +38,11 @@ final class PlatformDescriptorWire
     {
         $type = array_search($descriptor::class, self::TYPES, true);
         if ($type === false) throw new InvalidArgumentException('Unsupported platform descriptor.');
-        if ($descriptor instanceof SignatureBulkBindingDescriptor || $descriptor instanceof SignatureTemplateBindingDescriptor || $descriptor instanceof SignatureDocumentDataSourceDescriptor) {
+        if ($descriptor instanceof SignatureBulkBindingDescriptor || $descriptor instanceof SignatureTemplateBindingDescriptor || $descriptor instanceof DocumentDataSourceDefinition) {
             return ['type' => $type, 'data' => $descriptor->toArray()];
         }
-        $data = get_object_vars($descriptor);
+        $data = $descriptor instanceof ProcessTemplateDescriptor && method_exists($descriptor, 'catalogData')
+            ? $descriptor->catalogData() : get_object_vars($descriptor);
         if ($descriptor instanceof ApprovalFormBindingDescriptor && $descriptor->requiredActorPermissionKeys === []) {
             unset($data['requiredActorPermissionKeys']);
         }
@@ -120,7 +121,8 @@ final class PlatformDescriptorWire
                 $data['steps'] = array_map(ApprovalRoutePolicyStep::fromArray(...), $data['steps']);
             }
             $class = self::TYPES[$wire['type']];
-            $descriptor = new $class(...$data);
+            $descriptor = $class === ProcessTemplateDescriptor::class && method_exists($class, 'fromCatalogData')
+                ? ProcessTemplateDescriptor::fromCatalogData($data) : new $class(...$data);
         }
         if ((! $descriptor instanceof DecisionResultTemplateDescriptor && ! $descriptor instanceof SlotWidgetDescriptor && ! $descriptor instanceof ProfileTabDescriptor && ! $descriptor instanceof PerformanceMeasurementSourceDescriptor && $descriptor->appKey !== $appKey)
             || ! str_starts_with($descriptor->descriptorKey(), $appKey.'.')

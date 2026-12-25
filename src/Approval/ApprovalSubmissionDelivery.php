@@ -21,4 +21,22 @@ final readonly class ApprovalSubmissionDelivery
             throw new InvalidArgumentException('Invalid approval submission delivery.');
         }
     }
+
+    /** Keep deliveries without a bound result readable by pre-result workers. */
+    public function __serialize(): array
+    {
+        $data = get_object_vars($this);
+        if (! isset($data['currentResult'])) {
+            unset($data['currentResult']);
+        }
+
+        return $data;
+    }
+
+    public function __wakeup(): void
+    {
+        if (! array_key_exists('currentResult', get_object_vars($this))) {
+            $this->currentResult = null;
+        }
+    }
 }

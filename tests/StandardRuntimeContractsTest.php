@@ -88,6 +88,13 @@ $app = ['require' => ['nexia-cloud-os/sdk-laravel' => '^0.7.0'], 'autoload' => [
 $lock = ['packages' => [['name' => 'nexia-cloud-os/sdk-laravel', 'version' => '0.7.0']],
     'packages-dev' => [['name' => 'pestphp/pest', 'version' => '4.7.8']]];
 RuntimeDependencyPolicy::validate($app, $lock);
+$one = $lock;
+$one['packages'][0]['version'] = '1.0.0';
+$sdkName = 'nexia-cloud-os/sdk-laravel';
+RuntimeDependencyPolicy::validate([...$app, 'require' => [$sdkName => '^1.0']], $one);
+foreach (['*', '^0.15 || ^1.0', '>=1.0', '^1.0 || ^2.0'] as $ambiguous) {
+    $rejects(fn () => RuntimeDependencyPolicy::validate([...$app, 'require' => [$sdkName => $ambiguous]], $one));
+}
 $renamedLock = $lock;
 $renamedLock['packages'][0]['replace'] = ['nexia/sdk-laravel' => 'self.version', 'amuzcorp/nexia-app-sdk-laravel' => 'self.version'];
 foreach (array_keys($renamedLock['packages'][0]['replace']) as $oldName) {

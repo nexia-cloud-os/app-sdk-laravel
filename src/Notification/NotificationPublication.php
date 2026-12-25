@@ -29,4 +29,11 @@ final readonly class NotificationPublication
             throw new InvalidArgumentException('Notification publication is invalid.');
         }
     }
+
+    public function __wakeup(): void
+    {
+        if (! array_key_exists('recipientPermission', get_object_vars($this))) {
+            $this->recipientPermission = null;
+        }
+    }
 }

@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Nexia\Events;
 
-/**
- * @deprecated Construct an EventDraft and publish it through EventPublisher.
- *             The wire envelope remains supported for transport consumers.
- */
+/** Delivery and replay envelope. Publish new events through EventPublisher using EventDraft. */
 final class EventEnvelope
 {
     public function __construct(

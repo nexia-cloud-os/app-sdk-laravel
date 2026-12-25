@@ -7,7 +7,7 @@ namespace Nexia\Laravel\ResourceComposition\Concerns;
 use Illuminate\Database\Eloquent\Builder;
 use Nexia\Laravel\ResourceComposition\OrganizationReferenceProjection;
 
-/** Standard trait for projecting organization entity references and display labels. */
+/** @internal Existing adapters only. Use OrganizationReferenceProjection directly. */
 trait ProjectsOrganizationReferences
 {
     /** @param list<array{legal_entity_id:int,operating_unit_id:int|null}> $targets */

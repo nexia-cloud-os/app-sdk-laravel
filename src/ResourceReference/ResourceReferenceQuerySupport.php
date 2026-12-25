@@ -8,7 +8,6 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 use Exception;
 use Nexia\Laravel\Support\LaravelQueryFailure;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /** Shared query selector validation for host and runtime implementations. */
 trait ResourceReferenceQuerySupport
@@ -34,10 +33,13 @@ trait ResourceReferenceQuerySupport
     private function runReferenceQuery(string $resourceKey, ResourceReferenceResolutionContext $context, array $options): array
     {
         try {
-            $legacyContextFilters = ($options['_allow_legacy_context_filters'] ?? false) === true;
+            $providerFilters = ($options['_provider_filters'] ?? false) === true;
             $strictSchema = ($options['_query_schema'] ?? false) === true
-                || (! $legacyContextFilters && ($context->filters !== [] || $context->sort !== null));
-            unset($options['_query_schema'], $options['_allow_legacy_context_filters']);
+                || (! $providerFilters && ($context->filters !== [] || $context->sort !== null));
+            unset($options['_query_schema'], $options['_provider_filters']);
+            if (isset($options['_invalid'])) {
+                return $this->referenceQueryError('INVALID_ARGUMENT');
+            }
             if (trim($resourceKey) === '' || trim($resourceKey) !== $resourceKey || mb_strlen($resourceKey) > 160) {
                 throw new InvalidArgumentException('A bounded resource key is required.');
             }
@@ -61,6 +63,13 @@ trait ResourceReferenceQuerySupport
                 $grouped = $this->executeReferenceGroupedQuery($resourceKey, $groups, $context, true, false);
 
                 return $this->referenceQuerySuccess($grouped['query-0'] ?? [], $options);
+            }
+            if ($strictSchema && isset($options['search']) && ! isset($options['page'])) {
+                // Schema-checked searches are paged. Never silently truncate an explicit limit.
+                $size = $options['limit'] ?? 25;
+                unset($options['limit']);
+                $options['page'] = 1;
+                $options['per_page'] = $size;
             }
             if ($strictSchema && (! array_key_exists('search', $options)
                 || (! array_key_exists('page', $options) && ! array_key_exists('per_page', $options)))) {
@@ -133,7 +142,7 @@ trait ResourceReferenceQuerySupport
         if (array_diff(array_keys($options), ['id', 'ids']) !== []
             || array_key_exists('id', $options) === array_key_exists('ids', $options)
             || (array_key_exists('id', $options)
-                ? ! is_string($options['id'])
+                ? ! $this->validReferenceIds([$options['id']])
                 : ! is_array($options['ids']) || ! $this->validReferenceIds($options['ids']))) {
             throw new InvalidArgumentException('Specify exactly one reference ID selector.');
         }
@@ -148,7 +157,7 @@ trait ResourceReferenceQuerySupport
         if (! array_is_list($requests)) {
             return $this->referenceQueryError('INVALID_BATCH');
         }
-        $legacyContext = [];
+        $providerContext = [];
         foreach ($requests as $index => &$item) {
             if (! is_array($item) || array_diff(array_keys($item), ['resource_key', 'context', 'options']) !== []
                 || ! is_string($item['resource_key'] ?? null) || trim($item['resource_key']) === ''
@@ -157,8 +166,8 @@ trait ResourceReferenceQuerySupport
                 || ! is_array($item['options'] ?? null)) {
                 return $this->referenceQueryError('INVALID_BATCH');
             }
-            $legacyContext[$index] = ($item['options']['_allow_legacy_context_filters'] ?? false) === true;
-            unset($item['options']['_allow_legacy_context_filters']);
+            $providerContext[$index] = ($item['options']['_provider_filters'] ?? false) === true;
+            unset($item['options']['_provider_filters']);
         }
         unset($item);
 
@@ -197,38 +206,34 @@ trait ResourceReferenceQuerySupport
                     continue;
                 }
             }
-            $sameContext = [];
-            if (! $context->includeProtectedValues && (($context->filters === [] && $context->sort === null) || $legacyContext[$i])
-                && $this->referenceQuerySupports('resolveMany')) {
-                for ($j = $i; $j < $count; $j++) {
+            $ids = $item['options']['ids'] ?? null;
+            if ($i + 1 < $count && is_array($ids) && count($item['options']) === 1 && ! $context->includeProtectedValues
+                && (($context->filters === [] && $context->sort === null) || $providerContext[$i])
+                && $this->referenceQuerySupports('resolveMany') && $this->validReferenceIds($ids)) {
+                for ($j = $i + 1; $j < $count; $j++) {
                     $next = $requests[$j];
                     $scope = $next['context'];
-                    $ids = $next['options']['ids'] ?? null;
-                    if ($legacyContext[$j] !== $legacyContext[$i]
+                    if ($next['options'] !== $item['options'] || $providerContext[$j] !== $providerContext[$i]
                         || $next['resource_key'] !== $item['resource_key'] || ! $this->sameBatchScope($context, $scope)
-                        || $scope->includeProtectedValues || $scope->effectiveThrough != $context->effectiveThrough
-                        || $scope->asOf != $context->asOf || $scope->filters !== $context->filters
-                        || array_keys($next['options']) !== ['ids'] || ! is_array($ids) || ! $this->validReferenceIds($ids)
-                        || ($sameContext !== [] && $ids !== $sameContext[0])) {
+                        || $scope->includeProtectedValues || $scope->filters !== $context->filters
+                        || ! $this->sameReferenceDate($scope->asOf, $context->asOf)
+                        || ! $this->sameReferenceDate($scope->effectiveThrough, $context->effectiveThrough)) {
                         break;
                     }
-                    $sameContext[] = $ids;
                 }
-            }
-            if (count($sameContext) > 1) {
-                try {
-                    $ids = array_values(array_unique($sameContext[0]));
-                    $values = $this->executeReferenceIdQuery($item['resource_key'], $context, null, $ids, true);
-                    foreach ($sameContext as $selection) {
-                        $results[] = $this->referenceQuerySuccess(array_intersect_key($values, array_flip($selection)), ['ids' => []]);
+                if ($j > $i + 1) {
+                    try {
+                        $unique = array_values(array_unique($ids));
+                        $values = $this->executeReferenceIdQuery($item['resource_key'], $context, null, $unique, true);
+                        $result = $this->referenceQuerySuccess(array_intersect_key($values, array_flip($unique)), ['ids' => []]);
+                    } catch (Exception $error) {
+                        $result = $this->referenceQueryException($error);
                     }
-                } catch (Exception $error) {
-                    foreach ($sameContext as $_) {
-                        $results[] = $this->referenceQueryException($error);
+                    for (; $i < $j; $i++) {
+                        $results[] = $result;
                     }
+                    continue;
                 }
-                $i += count($sameContext);
-                continue;
             }
             $groups = [];
             if ($sharedFailure && ! $context->includeProtectedValues && $context->effectiveThrough !== null
@@ -237,7 +242,7 @@ trait ResourceReferenceQuerySupport
                     $next = $requests[$j];
                     $scope = $next['context'];
                     $ids = $next['options']['ids'] ?? null;
-                    if ($legacyContext[$j] !== $legacyContext[$i]
+                    if ($providerContext[$j] !== $providerContext[$i]
                         || $next['resource_key'] !== $item['resource_key'] || ! $this->sameBatchScope($context, $scope)
                         || $scope->includeProtectedValues || $scope->effectiveThrough === null
                         || array_keys($next['options']) !== ['ids'] || ! is_array($ids) || ! $this->validReferenceIds($ids)) {
@@ -247,11 +252,11 @@ trait ResourceReferenceQuerySupport
                         'effective_through' => $scope->effectiveThrough, 'filters' => $scope->filters];
                 }
             }
-            $strictSingleGroup = count($groups) === 1 && ! $legacyContext[$i]
+            $strictSingleGroup = count($groups) === 1 && ! $providerContext[$i]
                 && ($context->filters !== [] || $context->sort !== null);
             if (count($groups) > 1 || $strictSingleGroup) {
                 try {
-                    $values = $this->executeReferenceGroupedQuery($item['resource_key'], $groups, $context, true, $legacyContext[$i]);
+                    $values = $this->executeReferenceGroupedQuery($item['resource_key'], $groups, $context, true, $providerContext[$i]);
                     foreach ($groups as $key => $_) {
                         $results[] = $this->referenceQuerySuccess($values[$key] ?? [], ['ids' => []]);
                     }
@@ -264,81 +269,22 @@ trait ResourceReferenceQuerySupport
                 continue;
             }
 
-            if ((($context->filters === [] && $context->sort === null) || $legacyContext[$i])
-                && $this->referenceQuerySupports('resolveMany') && method_exists($this, 'supportsReferenceIdBatch')
-                && $this->supportsReferenceIdBatch() && $this->canCombineReferenceSearches() && ! $context->includeProtectedValues) {
-                $reads = [];
-                for ($j = $i; $j < $count && count($reads) < 2; $j++) {
-                    $next = $requests[$j];
-                    $ids = $next['options']['ids'] ?? null;
-                    if ($legacyContext[$j] !== $legacyContext[$i]
-                        || ! $this->sameBatchScope($context, $next['context']) || $next['context']->includeProtectedValues
-                        || ($next['context']->filters !== [] && ! $legacyContext[$j])
-                        || array_keys($next['options']) !== ['ids'] || ! is_array($ids)
-                        || $ids === [] || count($ids) > 100 || ! $this->validReferenceIds($ids)) {
-                        break;
-                    }
-                    $reads[] = $next;
-                }
-                if (count($reads) > 1) {
-                    try {
-                        foreach ($this->executeReferenceBatchIds($reads) as $value) {
-                            $results[] = $value['status'] === 200
-                                ? $this->referenceQuerySuccess($value['result'], ['ids' => []])
-                                : $this->referenceQueryError($value['code'] ?? $this->referenceQueryStatusCode($value['status']), $value['status']);
-                        }
-                    } catch (Exception $error) {
-                        foreach ($reads as $_) {
-                            $results[] = $this->referenceQueryException($error);
-                        }
-                    }
-                    $i += count($reads);
+            if ($i + 1 < $count && $providerContext[$i] === $providerContext[$i + 1]
+                && ($providerContext[$i] || ($context->filters === [] && $requests[$i + 1]['context']->filters === [] && $context->sort === null))
+                && method_exists($this, 'canCombineReferenceSearches') && $this->canCombineReferenceSearches()) {
+                $pair = $this->referenceTransportPair($item, $requests[$i + 1]);
+                if ($pair !== null) {
+                    array_push($results, ...$pair);
+                    $i += 2;
                     continue;
                 }
             }
 
-            if ((($context->filters === [] && $context->sort === null) || $legacyContext[$i])
-                && $this->referenceQuerySupports('search') && $this->referenceQuerySupports('searchBatch')
-                && method_exists($this, 'canCombineReferenceSearches') && $this->canCombineReferenceSearches()
-                && ! $context->includeProtectedValues && $this->isSimpleBatchSearch($item['options'])) {
-                $searches = [];
-                for ($j = $i; $j < $count && count($searches) < 2; $j++) {
-                    $next = $requests[$j];
-                    if ($legacyContext[$j] !== $legacyContext[$i]
-                        || ! $this->sameBatchScope($context, $next['context']) || $next['context']->includeProtectedValues
-                        || ($next['context']->filters !== [] && ! $legacyContext[$j])
-                        || ! $this->isSimpleBatchSearch($next['options'])) {
-                        break;
-                    }
-                    $searches[] = ['resource_key' => $next['resource_key'], 'query' => $next['options']['search'],
-                        'context' => $next['context'], 'limit' => $next['options']['limit'] ?? 25];
-                }
-                if (count($searches) > 1) {
-                    try {
-                        foreach ($this->executeReferenceBatchSearch($searches) as $value) {
-                            $results[] = $value['status'] === 200
-                                ? $this->referenceQuerySuccess($value['result'], ['search' => ''])
-                                : $this->referenceQueryError($this->referenceQueryStatusCode($value['status']), $value['status']);
-                        }
-                    } catch (Exception $error) {
-                        foreach ($searches as $_) {
-                            $results[] = $this->referenceQueryException($error);
-                        }
-                    }
-                    $i += count($searches);
-                    continue;
-                }
+            $options = $item['options'];
+            if ($providerContext[$i]) {
+                $options['_provider_filters'] = true;
             }
-
-            try {
-                $options = $item['options'];
-                if ($legacyContext[$i]) {
-                    $options['_allow_legacy_context_filters'] = true;
-                }
-                $results[] = $this->runReferenceQuery($item['resource_key'], $context, $options);
-            } catch (Exception $error) {
-                $results[] = $this->referenceQueryException($error);
-            }
+            $results[] = $this->runReferenceQuery($item['resource_key'], $context, $options);
             $i++;
         }
 
@@ -350,6 +296,46 @@ trait ResourceReferenceQuerySupport
             'page' => null,
             'error' => null,
         ];
+    }
+
+    /** A pair shares transport only. Each response keeps its own status and context. */
+    private function referenceTransportPair(array $first, array $second): ?array
+    {
+        $context = $first['context'];
+        $other = $second['context'];
+        if ($context->includeProtectedValues || $other->includeProtectedValues || ! $this->sameBatchScope($context, $other)) {
+            return null;
+        }
+
+        $pair = [$first, $second];
+        try {
+            if ($this->isSimpleBatchSearch($first['options']) && $this->isSimpleBatchSearch($second['options'])
+                && $this->referenceQuerySupports('search') && $this->referenceQuerySupports('searchBatch')) {
+                $rows = $this->executeReferenceBatchSearch($pair);
+            } elseif (method_exists($this, 'supportsReferenceIdBatch') && $this->supportsReferenceIdBatch()
+                && $this->referenceQuerySupports('resolveMany')) {
+                foreach ($pair as $request) {
+                    $ids = $request['options']['ids'] ?? null;
+                    if (count($request['options']) !== 1 || ! is_array($ids) || $ids === []
+                        || count($ids) > 100 || ! $this->validReferenceIds($ids)) {
+                        return null;
+                    }
+                }
+                $rows = $this->executeReferenceBatchIds($pair);
+            } else {
+                return null;
+            }
+
+            $results = [];
+            foreach ($rows as $index => $row) {
+                $results[] = $row['status'] === 200
+                    ? $this->referenceQuerySuccess($row['result'], $pair[$index]['options'])
+                    : $this->referenceQueryError($row['code'] ?? LaravelQueryFailure::statusCode($row['status']), $row['status']);
+            }
+            return $results;
+        } catch (Exception $error) {
+            return array_fill(0, 2, $this->referenceQueryException($error));
+        }
     }
 
     private function referenceQuerySuccess(ResolvedResourceReference|ResourceReferencePage|array|null $value, array $options): array
@@ -373,15 +359,10 @@ trait ResourceReferenceQuerySupport
 
     private function referenceQueryException(Exception $error): array
     {
-        $failure = LaravelQueryFailure::fromException($error);
-        if ($failure !== null) {
-            return $this->referenceQueryError(...$failure);
-        }
         if ($error instanceof ReferenceQueryFailure) {
             $allowed = ['INVALID_ARGUMENT', 'INVALID_BATCH', 'INVALID_QUERY', 'UNAUTHENTICATED', 'UNSUPPORTED_IMPLEMENTATION',
                 'PROTECTED_VALUES_UNAVAILABLE', 'PAGE_UNAVAILABLE', 'COMPLETE_RANGE_UNAVAILABLE', 'UPSTREAM_AUTHENTICATION_FAILED', 'FORBIDDEN',
-                'NOT_FOUND', 'TIMEOUT', 'TOO_LARGE', 'RATE_LIMITED', 'QUERY_FAILED', 'RUNTIME_RESOURCE_READ_NOT_GRANTED',
-                'RUNTIME_REFERENCE_DEADLINE_EXCEEDED', 'RUNTIME_REFERENCE_CYCLE', 'RUNTIME_REFERENCE_DEPTH_EXCEEDED'];
+                'NOT_FOUND', 'TIMEOUT', 'TOO_LARGE', 'RATE_LIMITED', 'QUERY_FAILED', ...array_keys(LaravelQueryFailure::RUNTIME_STATUS)];
             if (! in_array($error->queryCode, $allowed, true)
                 || ($error->httpStatus !== null && ($error->httpStatus < 400 || $error->httpStatus > 599))) {
                 return $this->referenceQueryError('QUERY_FAILED');
@@ -389,36 +370,11 @@ trait ResourceReferenceQuerySupport
 
             return $this->referenceQueryError($error->queryCode, $error->httpStatus);
         }
-        $properties = get_object_vars($error);
-        $status = $error instanceof HttpExceptionInterface ? $error->getStatusCode() : ($properties['upstreamStatus'] ?? null);
-        $status = is_int($status) && $status >= 400 && $status <= 599 ? $status : null;
         if ($error instanceof UnsupportedReferenceQuery) {
             return $this->referenceQueryError('UNSUPPORTED_IMPLEMENTATION');
         }
-        if (isset($properties['failureCode']) && is_string($properties['failureCode'])) {
-            $runtimeStatus = match ($properties['failureCode']) {
-                'RUNTIME_RESOURCE_READ_NOT_GRANTED' => 503,
-                'RUNTIME_REFERENCE_DEADLINE_EXCEEDED' => 504,
-                'RUNTIME_REFERENCE_CYCLE', 'RUNTIME_REFERENCE_DEPTH_EXCEEDED' => 508,
-                default => null,
-            };
-            if ($runtimeStatus !== null && $status === null) {
-                return $this->referenceQueryError($properties['failureCode'], $runtimeStatus);
-            }
-        }
-        $code = $status === null ? ($error instanceof InvalidArgumentException ? 'INVALID_ARGUMENT' : 'QUERY_FAILED')
-            : $this->referenceQueryStatusCode($status);
 
-        return $this->referenceQueryError($code, $status);
-    }
-
-    private function referenceQueryStatusCode(int $status): string
-    {
-        return match ($status) {
-            400, 422 => 'INVALID_QUERY', 401 => 'UPSTREAM_AUTHENTICATION_FAILED', 403 => 'FORBIDDEN',
-            404 => 'NOT_FOUND', 408, 504 => 'TIMEOUT', 413 => 'TOO_LARGE', 429 => 'RATE_LIMITED',
-            default => 'QUERY_FAILED',
-        };
+        return $this->referenceQueryError(...LaravelQueryFailure::forQuery($error));
     }
 
     private function referenceQueryError(string $code, ?int $httpStatus = null): array
@@ -445,6 +401,12 @@ trait ResourceReferenceQuerySupport
             || $id === '' || mb_strlen($id) > 255) === [];
     }
 
+    private function sameReferenceDate(?DateTimeImmutable $a, ?DateTimeImmutable $b): bool
+    {
+        // Owners may select by local calendar date, even when two instants are equal.
+        return $a === $b || ($a == $b && $a?->getTimezone()->getName() === $b?->getTimezone()->getName());
+    }
+
     private function sameBatchScope(ResourceReferenceResolutionContext $a, ResourceReferenceResolutionContext $b): bool
     {
         return $a->actor === $b->actor && $a->legalEntity === $b->legalEntity
@@ -453,8 +415,6 @@ trait ResourceReferenceQuerySupport
 
     private function isSimpleBatchSearch(array $options): bool
     {
-        return array_diff(array_keys($options), ['search', 'limit']) === [] && is_string($options['search'] ?? null)
-            && mb_strlen($options['search']) <= 160
-            && (! array_key_exists('limit', $options) || (is_int($options['limit']) && $options['limit'] >= 1 && $options['limit'] <= 10000));
+        return array_diff(array_keys($options), ['search', 'limit']) === [] && is_string($options['search'] ?? null);
     }
 }

@@ -25,6 +25,8 @@ use Nexia\Identity\PersonDirectoryEntry;
 use Nexia\Identity\PersonProfileView;
 use Nexia\Identity\Query\IdentityQuery;
 use Nexia\Laravel\Identity\Contracts\PartyDirectory;
+use Nexia\ResourceReference\ResourceReferenceResolutionContext;
+use Nexia\ResourceReference\TransportResourceReferences;
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
@@ -658,7 +660,30 @@ $authFirst->calls = [];
 $deniedId = $authQueries->query('party_business',$deniedActor)->whereIn('public_id',[''])->select('roles')->get();
 check($deniedId['error'] === ['code'=>'FORBIDDEN','httpStatus'=>403] && $authFirst->calls === ['roles'],
     'Business invalid ID must not bypass host authorization');
+// A mixed batch must not share a business read across actors or lose later items.
+$mixedReads = [
+    $authQueries->query('party')->where('public_id', 'public-1'),
+    $authQueries->query('party_business', $actor)->whereIn('public_id', ['public-1'])->select('roles'),
+    $authQueries->query('party_business', $deniedActor)->whereIn('public_id', ['public-1'])->select('roles'),
+    $authQueries->query('profile')->where('party_key', 1),
+    $authQueries->query('user')->where('key', 1),
+];
+$individualReads = array_map(static fn ($read) => $read->get(), $mixedReads);
+$authFirst->calls = [];
+$mixedResult = $authQueries->queryBatch($mixedReads)->get();
+check($mixedResult['status'] === 'partial' && $mixedResult['data'] == $individualReads
+    && array_column($mixedResult['data'], 'status') === ['success', 'success', 'error', 'success', 'success']
+    && $mixedResult['data'][2]['error'] === ['code' => 'FORBIDDEN', 'httpStatus' => 403]
+    && $authFirst->calls === ['roles', 'roles'] && ! str_contains(json_encode($mixedResult), 'private-denied'),
+    'Mixed directory results must match independent reads in order and preserve actor boundaries');
+
+$referenceContext = new ResourceReferenceResolutionContext(null, $actor, new DateTimeImmutable, 'fixture.read');
+$referenceFailure = static function (Exception $error) use ($referenceContext): array {
+    $references = new TransportResourceReferences(static fn () => throw $error);
+    return $references->query('fixture.record', $referenceContext)->where('id', 'one')->get();
+};
 $frameworkErrors = [
+    [(new AuthorizationException('private login challenge'))->withStatus(401), ['code'=>'UNAUTHENTICATED','httpStatus'=>401]],
     [$invalid, ['code'=>'INVALID_QUERY','httpStatus'=>422]],
     [new AuthorizationException('private auth message'), ['code'=>'FORBIDDEN','httpStatus'=>403]],
     [(new AuthorizationException('private hidden message'))->asNotFound(), ['code'=>'NOT_FOUND','httpStatus'=>404]],
@@ -672,6 +697,7 @@ foreach ($frameworkErrors as [$exception, $expected]) {
     check($result['error'] === $expected && ! str_contains(json_encode($result), 'private'),
         'Framework exception should preserve status without leaking details');
     check(IdentityQuery::failure($exception)['error'] === $expected, 'Framework error mapping parity');
+    check($referenceFailure($exception) === $result, 'Identity and reference framework failures must match');
 }
 $strictUser->requiredFailure = null;
 
@@ -685,6 +711,7 @@ foreach ([403 => ['FORBIDDEN',403], 401 => ['UPSTREAM_AUTHENTICATION_FAILED',502
         }
     };
     $result = IdentityQuery::failure($exception);
+    check($referenceFailure($exception) === $result, 'Identity and reference upstream failures must match');
     check($result['error']['code'] === $expected[0] && $result['error']['httpStatus'] === $expected[1]
         && ! str_contains(json_encode($result), 'confidential-upstream-body'), 'Runtime upstream status must be preserved without leaking messages');
     $user->failure = $exception;
@@ -705,12 +732,14 @@ $unrecognized = new class extends RuntimeException {
     }
 };
 $result = IdentityQuery::failure($unrecognized);
+check($referenceFailure($unrecognized) === $result, 'Unknown runtime failures must be sanitized consistently');
 check($result['error'] === ['code'=>'QUERY_FAILED','httpStatus'=>null] && ! str_contains(json_encode($result), 'confidential-upstream-body'), 'Unknown runtime failures must remain sanitized');
 $runtimeCode = new class extends RuntimeException {
     public readonly string $failureCode;
     public function __construct() { $this->failureCode = 'RUNTIME_REFERENCE_DEADLINE_EXCEEDED'; }
 };
 check(IdentityQuery::failure($runtimeCode)['error'] === ['code'=>'RUNTIME_REFERENCE_DEADLINE_EXCEEDED','httpStatus'=>504], 'Known runtime cause must retain its standard status');
+check($referenceFailure($runtimeCode) === IdentityQuery::failure($runtimeCode), 'Known runtime failures must match');
 check(IdentityQuery::failure(new RuntimeException('confidential-upstream-body'))['error'] === ['code'=>'QUERY_FAILED','httpStatus'=>null], 'Ordinary failure must stay sanitized');
 
 echo "IdentityQueriesTest passed\n";

@@ -16,7 +16,6 @@ use Nexia\Identity\Contracts\PersonProfileDirectory;
 use Nexia\Identity\PersonDirectoryEntry;
 use Nexia\Identity\IdentityQueries;
 use Nexia\Laravel\Identity\Contracts\PartyDirectory;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /** Conditions are immutable so a query added to a batch cannot change later. */
 final class IdentityQuery implements IdentityRead
@@ -208,31 +207,7 @@ final class IdentityQuery implements IdentityRead
         if (func_num_args() > 1) {
             throw new InvalidArgumentException('Unexpected identity query arguments.');
         }
-        $failure = LaravelQueryFailure::fromException($error);
-        if ($failure !== null) {
-            return self::error(...$failure);
-        }
-        $properties = get_object_vars($error);
-        $status = $error instanceof HttpExceptionInterface ? $error->getStatusCode() : ($properties['upstreamStatus'] ?? null);
-        $status = is_int($status) && $status >= 400 && $status <= 599 ? $status : null;
-        if (isset($properties['failureCode']) && is_string($properties['failureCode'])) {
-            $runtimeStatus = match ($properties['failureCode']) {
-                'RUNTIME_RESOURCE_READ_NOT_GRANTED' => 503,
-                'RUNTIME_REFERENCE_DEADLINE_EXCEEDED' => 504,
-                'RUNTIME_REFERENCE_CYCLE', 'RUNTIME_REFERENCE_DEPTH_EXCEEDED' => 508,
-                default => null,
-            };
-            if ($runtimeStatus !== null && $status === null) {
-                return self::error($properties['failureCode'], $runtimeStatus);
-            }
-        }
-        $code = $status === null ? ($error instanceof InvalidArgumentException ? 'INVALID_ARGUMENT' : 'QUERY_FAILED') : match ($status) {
-            400, 422 => 'INVALID_QUERY', 401 => 'UPSTREAM_AUTHENTICATION_FAILED', 403 => 'FORBIDDEN',
-            404 => 'NOT_FOUND', 408, 504 => 'TIMEOUT', 413 => 'TOO_LARGE', 429 => 'RATE_LIMITED',
-            default => 'QUERY_FAILED',
-        };
-
-        return self::error($code, $status === 401 ? 502 : $status);
+        return self::error(...LaravelQueryFailure::forQuery($error));
     }
 
     private function optimizedProjection(): ?array
@@ -243,19 +218,19 @@ final class IdentityQuery implements IdentityRead
         }
         $key = $this->conditions['key'] ?? null;
         $publicId = $this->conditions['public_id'] ?? null;
-        if ($this->directory instanceof PartyDirectory && ! $this->includeDeleted) {
-            if ($publicId !== null && ! $publicId['many'] && $this->projection === 'exists') {
-                return [$this->directory->exists($this->stringValue($publicId))];
+        if (! $this->includeDeleted && $key !== null && $this->projection === 'public_id'
+            && ($this->directory instanceof PartyDirectory || $this->directory instanceof ActorDirectory)) {
+            $keys = $this->keys($key);
+            if ($key['many']) {
+                $result = $this->directory->publicIdsByKeys($keys);
+                return array_map(static fn ($key, $value): array => ['key' => $key, 'value' => $value], array_keys($result), $result);
             }
-            if ($key !== null && $this->projection === 'public_id') {
-                $keys = $this->keys($key);
-                if ($key['many']) {
-                    $result = $this->directory->publicIdsByKeys($keys);
-                    return array_map(static fn ($key, $value): array => ['key' => $key, 'value' => $value], array_keys($result), $result);
-                }
-                $value = $this->directory->publicIdByKey($keys[0]);
-                return $value === null ? [] : [['key' => $keys[0], 'value' => $value]];
-            }
+            $value = $this->directory->publicIdByKey($keys[0]);
+            return $value === null ? [] : [['key' => $keys[0], 'value' => $value]];
+        }
+        if ($this->directory instanceof PartyDirectory && ! $this->includeDeleted
+            && $publicId !== null && ! $publicId['many'] && $this->projection === 'exists') {
+            return [$this->directory->exists($this->stringValue($publicId))];
         }
         if ($this->directory instanceof ActorDirectory) {
             if ($key !== null && $this->projection === 'exists' && ! $key['many']) {
@@ -263,15 +238,6 @@ final class IdentityQuery implements IdentityRead
             }
             if ($this->includeDeleted) {
                 return null;
-            }
-            if ($key !== null && $this->projection === 'public_id') {
-                $keys = $this->keys($key);
-                if ($key['many']) {
-                    $result = $this->directory->publicIdsByKeys($keys);
-                    return array_map(static fn ($key, $value): array => ['key' => $key, 'value' => $value], array_keys($result), $result);
-                }
-                $value = $this->directory->publicIdByKey($keys[0]);
-                return $value === null ? [] : [['key' => $keys[0], 'value' => $value]];
             }
             if ($key !== null && ! $key['many'] && $this->projection === 'display_label') {
                 $value = $this->directory->displayLabelByKey($this->keys($key)[0]);

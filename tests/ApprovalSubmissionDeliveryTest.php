@@ -26,3 +26,9 @@ foreach ([['commit', null, null], ['release', 'case-1', null], ['completed', nul
     throw new RuntimeException('Invalid delivery outcome/evidence combination was accepted.');
 }
 echo "Approval submission outcome and evidence contracts passed.\n";
+
+$release = new ApprovalSubmissionDelivery('submission-2', 'release');
+assert(! str_contains(serialize($release), 'currentResult'));
+assert(unserialize(serialize($release)) == $release);
+$commit = new ApprovalSubmissionDelivery('submission-1', 'commit', 'case-1', $restored);
+assert(unserialize(serialize($commit)) == $commit);

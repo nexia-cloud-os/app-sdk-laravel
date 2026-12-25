@@ -39,8 +39,8 @@ final readonly class ResourceReferenceQueryBatch
             throw new InvalidArgumentException('Unexpected reference query arguments.');
         }
 
-        $requests = array_map(fn (mixed $query): mixed => $query instanceof ResourceReferenceQuery
-            ? $query->snapshot($this->owner) : $query, $this->requests);
+        $requests = array_map(fn (mixed $query): array => $query instanceof ResourceReferenceQuery
+            ? $query->snapshot($this->owner) : [], $this->requests);
 
         return ($this->run)($requests, $this->sharedFailure);
     }

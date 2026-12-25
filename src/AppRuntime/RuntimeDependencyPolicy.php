@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Nexia\AppRuntime;
 
+use Composer\Semver\Intervals;
 use Composer\Semver\Semver;
+use Composer\Semver\VersionParser;
 use InvalidArgumentException;
 
 /** App dependencies may select installed platform packages, never extend the operator lock. */
@@ -46,6 +48,14 @@ final class RuntimeDependencyPolicy
                 }
                 try {
                     $compatible = $version !== null && Semver::satisfies($version, $constraint);
+                    // A broad declaration cannot establish which SDK generation was exercised.
+                    if ($compatible && $name === 'nexia-cloud-os/sdk-laravel' && Semver::satisfies($version, '^1.0')) {
+                        $parser = new VersionParser;
+                        $compatible = ! Intervals::haveIntersections(
+                            $parser->parseConstraints($constraint),
+                            $parser->parseConstraints('<1.0 || >=2.0'),
+                        );
+                    }
                 } catch (\Throwable) {
                     throw new InvalidArgumentException('Invalid dependency version constraint.');
                 }

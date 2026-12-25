@@ -14,10 +14,8 @@ use Nexia\AppDescriptors\Contracts\AppDescriptor;
  * editable host draft. The package template descriptor itself is never
  * mutated and is never the runtime definition.
  *
- * `decisions` is retained as legacy recommendation metadata only. Core must
- * never create DMN records from it. Apps that want reusable DMN starters
- * contribute `DecisionResultTemplateDescriptor` entries, and the author
- * explicitly chooses and saves one in the DMN editor.
+ * Reusable DMN starters belong to DecisionResultTemplateDescriptor.
+ * Select and save the decision in the DMN editor before referencing it.
  *
  * Core ships app-neutral reference templates (`category: 'core'`,
  * `appKey: 'core'` / null, no dependencies). Apps may contribute
@@ -77,7 +75,6 @@ final class ProcessTemplateDescriptor implements AppDescriptor
      * @param  array<string, mixed>  $structure  Canonical BPMN `definitions`
      *                                           document copied verbatim into a
      *                                           new editable ProcessDefinition.
-     * @param  list<array<string, mixed>>  $decisions  Legacy DMN authoring hints.
      *                                                 Never persisted automatically.
      * @param  list<array{kind: string, key: string, version?: string}>  $dependencies
      *                                                                                  Descriptor refs the template
@@ -104,7 +101,6 @@ final class ProcessTemplateDescriptor implements AppDescriptor
         public readonly string $labelKey,
         public readonly string $category,
         public readonly array $structure,
-        public readonly array $decisions = [],
         public readonly array $dependencies = [],
         public readonly DescriptorStatus $status = DescriptorStatus::Active,
         public readonly ?string $descriptionKey = null,
@@ -156,18 +152,6 @@ final class ProcessTemplateDescriptor implements AppDescriptor
             throw new \InvalidArgumentException(
                 "ProcessTemplateDescriptor [{$key}] start_resource_key must name a declared resource dependency.",
             );
-        }
-
-        foreach ($decisions as $index => $decision) {
-            if (! is_array($decision)
-                || ! is_string($decision['key'] ?? null)
-                || trim((string) $decision['key']) === ''
-                || ! is_array($decision['decisionTable'] ?? null)
-            ) {
-                throw new \InvalidArgumentException(
-                    "ProcessTemplateDescriptor [{$key}] decisions[{$index}] requires a non-empty key and a decisionTable array.",
-                );
-            }
         }
 
         foreach ($dependencies as $index => $dependency) {
@@ -255,6 +239,40 @@ final class ProcessTemplateDescriptor implements AppDescriptor
                 }
             }
         }
+    }
+
+    // Historical v1 catalog bytes only. These hints never define a decision
+    // or satisfy a dependency, and cannot be supplied to the constructor.
+    private array $catalogHints = [];
+
+    /** @internal PlatformDescriptorWire only. */
+    public static function fromCatalogData(array $data): self
+    {
+        $hints = $data['decisions'] ?? null;
+        if (! is_array($hints)) {
+            throw new \InvalidArgumentException('Missing process catalog decision metadata.');
+        }
+        foreach ($hints as $hint) {
+            if (! is_array($hint) || ! is_string($hint['key'] ?? null)
+                || trim($hint['key']) === '' || ! is_array($hint['decisionTable'] ?? null)) {
+                throw new \InvalidArgumentException('Invalid process catalog decision metadata.');
+            }
+        }
+        unset($data['decisions']);
+        $template = new self(...$data);
+        $template->catalogHints = $hints;
+
+        return $template;
+    }
+
+    /** @internal PlatformDescriptorWire only. Preserve the v1 catalog field order. */
+    public function catalogData(): array
+    {
+        $data = get_object_vars($this);
+        unset($data['catalogHints']);
+        $position = array_search('dependencies', array_keys($data), true);
+
+        return array_slice($data, 0, $position) + ['decisions' => $this->catalogHints] + $data;
     }
 
     public function descriptorKey(): string

@@ -69,4 +69,11 @@ final readonly class AppWorkDefinition
         return ['key' => $this->key, 'platform_callbacks' => $callbacks,
             ...($this->workConflictGroup === null ? [] : ['conflict_group' => $this->workConflictGroup])];
     }
+
+    public function __wakeup(): void
+    {
+        if (! array_key_exists('workConflictGroup', get_object_vars($this))) {
+            $this->workConflictGroup = null;
+        }
+    }
 }

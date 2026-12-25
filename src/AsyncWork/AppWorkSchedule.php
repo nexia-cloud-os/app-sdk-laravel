@@ -54,4 +54,9 @@ final readonly class AppWorkSchedule
         return ['key' => $this->key, 'work_key' => $this->workKey, 'cron' => $this->cron, 'payload' => $this->payload,
             ...($this->tenantManaged ? ['tenant_managed' => true] : [])];
     }
+
+    public function __wakeup(): void
+    {
+        $this->tenantManaged ??= false;
+    }
 }

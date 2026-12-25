@@ -18,6 +18,24 @@
         "amuzcorp/nexia-app-sdk": "*"
     },
     "autoload": {
+        "files": [
+            "src/AppDescriptors/DocumentDataFieldDescriptor.php",
+            "src/AppDescriptors/SignatureDocumentDataContractDescriptor.php",
+            "src/DocumentData/Contracts/DocumentDataSourceProvider.php",
+            "src/DocumentData/DocumentDataCandidate.php",
+            "src/DocumentData/DocumentDataCardinality.php",
+            "src/DocumentData/DocumentDataFieldType.php",
+            "src/DocumentData/DocumentDataFormatter.php",
+            "src/DocumentData/DocumentDataLimits.php",
+            "src/DocumentData/DocumentDataLookupMode.php",
+            "src/DocumentData/DocumentDataPurpose.php",
+            "src/DocumentData/DocumentDataQuery.php",
+            "src/DocumentData/DocumentDataResolvedItem.php",
+            "src/DocumentData/DocumentDataResult.php",
+            "src/DocumentData/DocumentDataStatus.php",
+            "src/Signature/SignatureDocumentDataDiagnostic.php",
+            "src/Signature/SignatureDocumentDataDiagnosticCode.php"
+        ],
         "psr-4": {
             "Nexia\\": "src/"
         }
@@ -60,6 +78,7 @@
             "@php -d zend.assertions=1 -d assert.exception=1 tests/AppDescriptorsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/SignatureContractsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/SignatureDocumentDataSourceContractsTest.php",
+            "@php -d zend.assertions=1 -d assert.exception=1 tests/StoredContractDefaultsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ApprovalDescriptorsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ProcessDomainEnumsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ProcessDescriptorsTest.php",
@@ -119,8 +138,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.10.x-dev",
-            "dev-develop": "0.10.x-dev"
+            "dev-main": "1.0.x-dev",
+            "dev-develop": "1.0.x-dev"
         }
     },
     "minimum-stability": "dev",

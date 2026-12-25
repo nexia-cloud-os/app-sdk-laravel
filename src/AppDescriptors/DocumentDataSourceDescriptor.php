@@ -9,7 +9,7 @@ namespace Nexia\AppDescriptors;
  * contract deliberately retains the validation and wire compatibility of
  * existing Signature sources. Declare purposes explicitly when opting in.
  */
-final readonly class DocumentDataSourceDescriptor extends SignatureDocumentDataSourceDescriptor
+final readonly class DocumentDataSourceDescriptor extends DocumentDataSourceDefinition
 {
     // Metadata is paged separately. Per-resolution and snapshot bounds remain
     // unchanged, so adding fields never changes the identity of a source.

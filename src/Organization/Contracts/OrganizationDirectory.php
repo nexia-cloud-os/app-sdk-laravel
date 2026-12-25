@@ -25,8 +25,8 @@ interface OrganizationDirectory
 
     /**
      * For directory reads, use `LegalEntity::active()->where('public_id', $publicId)->first()`.
-     * The model's `active()` requires an active entity with an organization Party. Core's old active filter
-     * checks entity status.
+     * Both lookups require isActiveOrganization(): active status and an organization Party.
+     * This is an eligibility check, not an authorization decision.
      *
      * @see \Nexia\Laravel\Directory\LegalEntity
      */
@@ -34,8 +34,8 @@ interface OrganizationDirectory
 
     /**
      * For directory reads, use `LegalEntity::active()->find($key)`.
-     * The model's `active()` requires an active entity with an organization Party. Core's old active filter
-     * checks entity status.
+     * Both lookups require isActiveOrganization(): active status and an organization Party.
+     * This is an eligibility check, not an authorization decision.
      *
      * @see \Nexia\Laravel\Directory\LegalEntity
      */
@@ -76,8 +76,9 @@ interface OrganizationDirectory
     /**
      * For directory reads, use `LegalEntity::where('public_id', $publicId)->when($activeOnly, fn ($q) =>
      * $q->active())->value('key')`.
-     * The model's `active()` requires an active entity with an organization Party. Core's old active filter
-     * checks entity status.
+     * Only when $activeOnly is true, require active status and an organization Party
+     * (isActiveOrganization()). The default lookup also returns inactive entities.
+     * Check actor permissions separately.
      *
      * @see \Nexia\Laravel\Directory\LegalEntity
      */

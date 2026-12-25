@@ -652,7 +652,60 @@ documentDataMustThrow(static fn () => \Nexia\AppDescriptors\PlatformDescriptorWi
     'Shared descriptors must retain owner checks.');
 documentDataMustThrow(static fn () => new SignatureDocumentDataResolvedItem($subject, null, hash('sha256', 'wide'), null,
     array_fill_keys(array_column($sharedFields, 'key'), null)), 'Wide metadata must not widen protected result bounds.');
-if (\Nexia\DocumentData\DocumentDataPurpose::DocumentPreparation !== SignatureDocumentDataPurpose::DocumentPreparation
-    || !is_a(\Nexia\DocumentData\DocumentDataQuery::class, SignatureDocumentDataQuery::class, true)) {
-    throw new RuntimeException('Neutral document contracts must reuse the legacy validated value contract.');
+// Shared callers can use the same provider and immutable values in either load order.
+foreach (['Candidate', 'Cardinality', 'FieldType', 'Formatter', 'Limits', 'LookupMode', 'Purpose', 'Query', 'Status'] as $name) {
+    $sharedName = 'Nexia\\DocumentData\\DocumentData'.$name;
+    $signatureName = 'Nexia\\Signature\\SignatureDocumentData'.$name;
+    if ((new ReflectionClass($sharedName))->getName() !== $sharedName
+        || (new ReflectionClass($signatureName))->getName() !== $sharedName) {
+        throw new RuntimeException("Unexpected document type identity: $name");
+    }
+}
+if ((new ReflectionClass(SignatureDocumentDataFieldDescriptor::class))->getName() !== \Nexia\AppDescriptors\DocumentDataFieldDescriptor::class
+    || ! $provider instanceof \Nexia\DocumentData\Contracts\DocumentDataSourceProvider
+    || ! $query instanceof \Nexia\DocumentData\DocumentDataQuery
+    || $provider->resolve($query) !== $resolved) {
+    throw new RuntimeException('Signature and document callers must share the same provider.');
+}
+
+// Reproduce the 0.x class name in both the object header and private property keys.
+$storedResult = serialize($resolved);
+foreach (['Result', 'ResolvedItem'] as $name) {
+    $current = 'Nexia\\DocumentData\\DocumentData'.$name;
+    $old = 'Nexia\\Signature\\SignatureDocumentData'.$name;
+    assert((new ReflectionClass($old))->getName() === $current);
+    $storedResult = str_replace('O:'.strlen($current).':"'.$current.'"', 'O:'.strlen($old).':"'.$old.'"', $storedResult);
+    assert(str_contains($storedResult, "\0".$old."\0"));
+    assert(! str_contains($storedResult, "\0".$current."\0"));
+}
+assert(unserialize($storedResult) == $resolved);
+[$read, $choice, $failure] = unserialize(serialize([$resolved, $selection, $unavailable]));
+if ($read->resolvedItems()[0]->protectedValues() !== $resolvedItem->protectedValues()
+    || $read->resolvedItems()[0]->displayValues() !== $resolvedItem->displayValues()
+    || $choice->candidates()[0]->toArray() !== $candidate->toArray()
+    || $failure->diagnostics()[0]->toArray() !== $unavailable->diagnostics()[0]->toArray()) {
+    throw new RuntimeException('Stored document results must retain protected values and status details.');
+}
+
+$beforeReview = new SignatureDocumentDataFieldDescriptor('note', SignatureDocumentDataFieldType::String, true,
+    \Nexia\Signature\SignatureDataClassification::Internal, [], 'sample-owner.note');
+$stored = serialize($beforeReview);
+$oldShape = str_replace([':8:{', 's:17:"showInBatchReview";b:0;'], [':7:{', ''], $stored);
+$restored = unserialize($oldShape);
+if ($oldShape === $stored || $restored->showInBatchReview || $restored->toArray() !== $beforeReview->toArray()) {
+    throw new RuntimeException('Older fields must remain excluded from batch review.');
+}
+$optedIn = SignatureDocumentDataFieldDescriptor::fromArray([...$beforeReview->toArray(), 'show_in_batch_review' => true]);
+if (! unserialize(serialize($optedIn))->showInBatchReview) {
+    throw new RuntimeException('Stored batch review permission was lost.');
+}
+
+assert(! is_subclass_of(\Nexia\AppDescriptors\DocumentDataSourceDescriptor::class, SignatureDocumentDataSourceDescriptor::class));
+assert(unserialize(serialize($resolved)) == $resolved);
+assert(\Nexia\AppDescriptors\PlatformDescriptorWire::encode($shared)['type'] === 'document_data');
+foreach (json_decode(file_get_contents(dirname(__DIR__).'/composer.json'), true)['autoload']['files'] as $owner) {
+    $source = file_get_contents(dirname(__DIR__).'/'.$owner);
+    if (preg_match('/class_alias\(\w+::class, (.+)::class\);/', $source, $names)) {
+        assert(class_exists($names[1]) || interface_exists($names[1]));
+    }
 }

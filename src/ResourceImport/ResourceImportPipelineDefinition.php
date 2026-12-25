@@ -107,4 +107,19 @@ final class ResourceImportPipelineDefinition
         /** Optional stricter source size before parsing. */
         public readonly ?int $maxUploadBytes = null,
     ) {}
+
+    public function __wakeup(): void
+    {
+        $stored = get_object_vars($this);
+        if (! array_key_exists('maxRows', $stored)) {
+            $this->maxRows = null;
+        }
+        if (! array_key_exists('maxUploadBytes', $stored)) {
+            $this->maxUploadBytes = null;
+        }
+        $this->supportsReadOnlyPlan ??= false;
+        if (! array_key_exists('workConflictGroup', $stored)) {
+            $this->workConflictGroup = null;
+        }
+    }
 }

@@ -10,6 +10,8 @@ use Nexia\ResourceReference\ResourceRef;
 use Nexia\Signature\Contracts\SignatureDocumentDataSourceProvider;
 
 /**
+ * @internal Existing providers only. Implement DocumentDataSourceProvider for new sources.
+ *
  * Narrow base for an App-owned source whose already-authorized resource query
  * resolves directly to protected document data.
  *

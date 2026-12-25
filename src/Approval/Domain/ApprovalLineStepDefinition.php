@@ -53,4 +53,12 @@ final readonly class ApprovalLineStepDefinition
             ...($this->canAdvance ? ['can_advance' => true] : []),
         ];
     }
+
+    public function __wakeup(): void
+    {
+        $this->canAdvance ??= false;
+        if (! array_key_exists('section', get_object_vars($this))) {
+            $this->section = null;
+        }
+    }
 }

@@ -27,4 +27,11 @@ final readonly class ApprovalCaseSummary
         /** ISO 8601 completion time, when supplied by a compatible host. */
         public ?string $completedAt = null,
     ) {}
+
+    public function __wakeup(): void
+    {
+        if (! array_key_exists('completedAt', get_object_vars($this))) {
+            $this->completedAt = null;
+        }
+    }
 }

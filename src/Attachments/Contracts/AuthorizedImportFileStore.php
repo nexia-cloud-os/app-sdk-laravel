@@ -19,18 +19,6 @@ interface AuthorizedImportFileStore
     /** Discard an unused claim after the App has ruled out domain references. */
     public function discardUnbound(string $filePublicId, string $resourceKey, int|string $legalEntityKey, Actor $actor): bool;
 
-    /**
-     * Receive a legacy server-local multipart temporary file through the same
-     * guarded upload-intent, scan, and claim path as a client upload.
-     */
-    public function receiveLocal(
-        string $path,
-        string $originalName,
-        string $resourceKey,
-        int|string $legalEntityKey,
-        Actor $actor,
-    ): ?AuthorizedImportFile;
-
     public function claim(
         string $uploadIntentPublicId,
         string $resourceKey,

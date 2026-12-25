@@ -236,4 +236,9 @@ final readonly class DashboardQuerySource
             'dashboard_query_source' => true,
         ];
     }
+
+    public function __wakeup(): void
+    {
+        $this->requiresAllAdditionalReadPermissions ??= false;
+    }
 }

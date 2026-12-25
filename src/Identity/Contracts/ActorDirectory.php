@@ -88,9 +88,8 @@ interface ActorDirectory
     public function displayLabelByKey(int|string $key): ?string;
 
     /**
-     * For display, use `User::activeForLegalEntity($legalEntityKey)->where('public_id', $publicId)->first()`.
-     * The scope reads the active actor list and applies its keys to SQL. Keep the exact host
-     * lookup for current eligibility, such as signer checks.
+     * Use this exact lookup for one active actor, including display and eligibility checks.
+     * User::activeForLegalEntity() loads the active list and requires list access.
      *
      * @see \Nexia\Laravel\Directory\User
      */

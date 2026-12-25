@@ -25,8 +25,8 @@ final readonly class EventDraft
         public int $schemaVersion = 1,
     ) {
         foreach (['eventName' => $eventName] as $field => $value) {
-            if ($value === '' || $value !== trim($value)) {
-                throw new InvalidArgumentException("Event draft {$field} must be non-blank and normalized.");
+            if (mb_strlen($value) > 191 || $value === '' || $value !== trim($value)) {
+                throw new InvalidArgumentException("Event draft {$field} must be non-blank, normalized and at most 191 characters.");
             }
         }
 
@@ -36,8 +36,9 @@ final readonly class EventDraft
             'correlationId' => $correlationId,
             'causationId' => $causationId,
         ] as $field => $value) {
-            if ($value !== null && ($value === '' || $value !== trim($value))) {
-                throw new InvalidArgumentException("Event draft {$field} must be null or a normalized non-blank string.");
+            $limit = in_array($field, ['correlationId', 'causationId'], true) ? 36 : 191;
+            if ($value !== null && (mb_strlen($value) > $limit || $value === '' || $value !== trim($value))) {
+                throw new InvalidArgumentException("Event draft {$field} must be null or a normalized non-blank string of at most {$limit} characters.");
             }
         }
 
