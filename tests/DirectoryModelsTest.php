@@ -104,3 +104,37 @@ foreach (['legalEntity', 'operatingUnit', 'legalEntityLabel', 'operatingUnitLabe
     assert($project([$target, $target]) === [1, str_ends_with($method, 'Label') ? 'authorized' : 'allowed']);
 }
 assert($db->getQueryLog() === []);
+
+try {
+    Nexia\Testing\DirectoryFixture::forTest();
+    throw new RuntimeException('A fixture was allowed outside a test application.');
+} catch (LogicException $exception) {
+    assert($exception->getMessage() === 'Directory fixtures require a standalone test.');
+}
+
+$test = new Illuminate\Foundation\Application;
+$test->instance('env', 'testing');
+$owner = new class implements Nexia\Organization\Contracts\LegalEntity
+{
+    public function key(): int { return 1; }
+    public function publicId(): string { return 'test-owner'; }
+    public function displayLabel(): string { return 'Fixture'; }
+    public function code(): string { return 'F'; }
+    public function partyPublicId(): ?string { return null; }
+    public function isActiveOrganization(): bool { return true; }
+};
+$fixture = Nexia\Testing\DirectoryFixture::forTest()->entity(1, $owner);
+assert(Nexia\Testing\DirectoryFixture::forTest() === $fixture);
+assert(LegalEntity::active()->sole()->context() === $owner);
+assert(LegalEntity::sole()->public_id === 'test-owner');
+$reject(fn () => LegalEntity::query()->delete());
+try {
+    $host->install();
+    throw new RuntimeException('The directory host was replaced.');
+} catch (LogicException $exception) {
+    assert($exception->getMessage() === 'Directory host is already installed.');
+}
+$fixture->removeEntity(1);
+assert(LegalEntity::count() === 0);
+Illuminate\Container\Container::setInstance($container);
+assert(LegalEntity::findOrFail(1)->public_id === 'a');

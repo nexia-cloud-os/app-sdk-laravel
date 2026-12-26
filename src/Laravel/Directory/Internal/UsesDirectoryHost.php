@@ -23,6 +23,13 @@ trait UsesDirectoryHost
         self::$directoryHosts[$application] = $host;
     }
 
+    final protected static function directoryProjection(): ?\Illuminate\Database\Connection
+    {
+        $projection = self::$directoryHosts[app()]->projection ?? null;
+
+        return $projection === null ? null : $projection();
+    }
+
     private static function directoryHost(): DirectoryHost
     {
         return self::$directoryHosts[app()] ?? throw new LogicException('Directory host unavailable.');

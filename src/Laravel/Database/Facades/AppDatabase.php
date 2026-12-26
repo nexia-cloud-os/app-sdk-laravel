@@ -8,7 +8,11 @@ use Illuminate\Database\Connection;
 use LogicException;
 use Nexia\Laravel\Database\AppDatabaseConnectionsResolver;
 
-/** Base for a package-local `Support\\DB` facade with an immutable App key. */
+/**
+ * Base for a package-local `Support\\DB` facade with an immutable App key.
+ *
+ * @mixin Connection
+ */
 abstract class AppDatabase
 {
     public static function connection(?string $requested = null): Connection

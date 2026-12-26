@@ -8,7 +8,11 @@ use Illuminate\Database\Schema\Builder;
 use LogicException;
 use Nexia\Laravel\Database\AppDatabaseConnectionsResolver;
 
-/** Base for a package-local `Support\\Schema` facade with an immutable App key. */
+/**
+ * Base for a package-local `Support\\Schema` facade with an immutable App key.
+ *
+ * @mixin Builder
+ */
 abstract class AppSchema
 {
     public static function connection(?string $requested = null): Builder

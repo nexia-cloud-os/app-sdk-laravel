@@ -13,6 +13,25 @@ abstract class DirectoryModel extends Model
 
     public $timestamps = false;
 
+    protected static function directoryProjection(): ?\Illuminate\Database\Connection
+    {
+        return null;
+    }
+
+    public function getTable()
+    {
+        $table = parent::getTable();
+
+        return static::directoryProjection() instanceof \Illuminate\Database\PostgresConnection
+            ? str_replace('public.', 'pg_temp.', $table)
+            : $table;
+    }
+
+    public function getConnection()
+    {
+        return static::directoryProjection() ?? parent::getConnection();
+    }
+
     protected function newBaseQueryBuilder(): DirectoryQueryBuilder
     {
         return new DirectoryQueryBuilder($this->getConnection());

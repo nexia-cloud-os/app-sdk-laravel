@@ -1044,6 +1044,22 @@ $differentDate = new ResourceReferenceResolutionContext($resolutionContext->lega
     $resolutionContext->asOf->modify('+1 day'), $resolutionContext->purpose, $resolutionContext->operatingUnit);
 $differentFilters = new ResourceReferenceResolutionContext($resolutionContext->legalEntity, $resolutionContext->actor,
     $resolutionContext->asOf, $resolutionContext->purpose, $resolutionContext->operatingUnit, filters: ['status' => 'active']);
+$pairBodies = [];
+$pairClient = new \Nexia\ResourceReference\TransportResourceReferences(
+    static fn () => [],
+    static function (array $bodies) use (&$pairBodies): array {
+        $pairBodies[] = $bodies;
+        return [['status' => 200, 'result' => []], ['status' => 403]];
+    },
+);
+$plain = $pairClient->query('sample-owner.worker', $resolutionContext)->search('');
+$filtered = $pairClient->query('sample-owner.worker', $differentFilters)->search('');
+$mixedResult = $pairClient->queryBatch([$plain, $filtered->useProviderFilters()])->get();
+assert($mixedResult['status'] === 'partial' && $mixedResult['data'][1]['error']['httpStatus'] === 403);
+assert(array_column(array_column($pairBodies[0], 'context'), 'filters') === [[], ['status' => 'active']]);
+$pairClient->queryBatch([$plain, $filtered])->get();
+$pairClient->queryBatch([$plain, $filtered->where('state', 'open')])->get();
+assert(count($pairBodies) === 1);
 $nullBatchClient->queryBatch([
     $nullBatchClient->query('sample-owner.worker', $resolutionContext)->useProviderFilters()->whereIn('id', ['first']),
     $nullBatchClient->query('sample-owner.worker', $differentDate)->useProviderFilters()->whereIn('id', ['second']),

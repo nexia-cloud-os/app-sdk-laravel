@@ -269,8 +269,12 @@ trait ResourceReferenceQuerySupport
                 continue;
             }
 
-            if ($i + 1 < $count && $providerContext[$i] === $providerContext[$i + 1]
-                && ($providerContext[$i] || ($context->filters === [] && $requests[$i + 1]['context']->filters === [] && $context->sort === null))
+            // A plain search has no provider flag. Each side must still opt in to its own context filters.
+            if ($i + 1 < $count
+                && ($providerContext[$i] || ($context->filters === [] && $context->sort === null))
+                && ($providerContext[$i + 1] || ($requests[$i + 1]['context']->filters === [] && $requests[$i + 1]['context']->sort === null))
+                && ($providerContext[$i] === $providerContext[$i + 1]
+                    || ($this->isSimpleBatchSearch($item['options']) && $this->isSimpleBatchSearch($requests[$i + 1]['options'])))
                 && method_exists($this, 'canCombineReferenceSearches') && $this->canCombineReferenceSearches()) {
                 $pair = $this->referenceTransportPair($item, $requests[$i + 1]);
                 if ($pair !== null) {

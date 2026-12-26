@@ -782,3 +782,35 @@ Persist `$saved['public_id']` and `$saved['revision']` together. Generate a
 request UUID for each distinct operation and reuse it only for an identical
 retry. On a revision conflict, reload and review the current record before
 submitting a new update.
+
+### Standalone directory tests
+
+With PDO SQLite available, call `Nexia\Testing\DirectoryFixture::forTest()` after
+setting up a fresh Laravel application for each test. Register the identities
+used by that scenario, for example `$fixture->entity(1, $owner)->actor($actor, [1])`.
+The fixture uses an isolated in-memory connection for directory models and
+keeps App data on the normal connection. It requires CLI PHPUnit or a Laravel
+application in the testing environment. It cannot replace an installed host.
+
+Membership and unit affiliations represent the selected scenario. Test the
+actual effective dates, permissions, evidence locks, and cross-database queries
+on a platform runtime. No permission is granted by registering an identity.
+
+For SQL subqueries on PostgreSQL, pass the isolated App test connection on
+the first call to `DirectoryFixture::forTest($connection)`. It creates
+session-local tables under `pg_temp`. Use a fresh connection or roll back
+the transaction that created the tables before the next test.
+
+### Standalone resource reference tests
+
+Mock `Nexia\Testing\ReferenceQueryFixture` and supply owner replies such as
+`record($key, $id, $context)` or `matches($key, $search, $context, $limit)`.
+Bind it as `ResourceReferenceQueries`. The SDK runs the selectors and batch
+result handling. Use `Nexia\Testing\ReadsReferenceSelectors` in handwritten
+test hosts implementing the same contract. Test transport and authorization
+separately with the runtime.
+
+Use `Nexia\Testing\BatchedReferenceQueryFixture` to assert paired searches
+with `batchMatches` or grouped ID reads with `groupedRecords`. Return grouped
+results under the SDK's original group keys. Searches with different actors
+or legal entities still run separately.
