@@ -19,5 +19,3 @@ enum DocumentDataFieldType: string
     case Object = 'object';
     case List = 'list';
 }
-
-class_alias(DocumentDataFieldType::class, \Nexia\Signature\SignatureDocumentDataFieldType::class);

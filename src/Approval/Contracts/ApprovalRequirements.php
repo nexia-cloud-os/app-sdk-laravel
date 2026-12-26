@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Nexia\Approval\Contracts;
 
+use Nexia\Approval\ApprovalBindingAvailability;
+use Nexia\Organization\Contracts\LegalEntity;
+
 /** Tenant operation requirements. Approval-line selection is a separate concern. */
 interface ApprovalRequirements
 {
@@ -13,4 +16,10 @@ interface ApprovalRequirements
      * never reevaluate an already submitted request during outcome handling.
      */
     public function required(string $bindingKey, int|string|null $legalEntityKey, bool $default, ?string $contextKey = null): bool;
+
+    /**
+     * Resolves the published template a Legal Entity would file this binding
+     * with, preferring a Legal Entity-scoped template over a tenant-wide one.
+     */
+    public function availabilityFor(string $bindingKey, ?LegalEntity $legalEntity): ApprovalBindingAvailability;
 }

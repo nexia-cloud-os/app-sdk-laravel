@@ -22,5 +22,3 @@ interface DocumentDataSourceProvider
 
     public function resolve(DocumentDataQuery $query): DocumentDataResult;
 }
-
-class_alias(DocumentDataSourceProvider::class, \Nexia\Signature\Contracts\SignatureDocumentDataSourceProvider::class);

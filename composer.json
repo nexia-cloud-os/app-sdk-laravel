@@ -18,24 +18,6 @@
         "amuzcorp/nexia-app-sdk": "*"
     },
     "autoload": {
-        "files": [
-            "src/AppDescriptors/DocumentDataFieldDescriptor.php",
-            "src/AppDescriptors/SignatureDocumentDataContractDescriptor.php",
-            "src/DocumentData/Contracts/DocumentDataSourceProvider.php",
-            "src/DocumentData/DocumentDataCandidate.php",
-            "src/DocumentData/DocumentDataCardinality.php",
-            "src/DocumentData/DocumentDataFieldType.php",
-            "src/DocumentData/DocumentDataFormatter.php",
-            "src/DocumentData/DocumentDataLimits.php",
-            "src/DocumentData/DocumentDataLookupMode.php",
-            "src/DocumentData/DocumentDataPurpose.php",
-            "src/DocumentData/DocumentDataQuery.php",
-            "src/DocumentData/DocumentDataResolvedItem.php",
-            "src/DocumentData/DocumentDataResult.php",
-            "src/DocumentData/DocumentDataStatus.php",
-            "src/Signature/SignatureDocumentDataDiagnostic.php",
-            "src/Signature/SignatureDocumentDataDiagnosticCode.php"
-        ],
         "psr-4": {
             "Nexia\\": "src/"
         }
@@ -94,6 +76,7 @@
             "@php -d zend.assertions=1 -d assert.exception=1 tests/FrontendWireContractsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/HttpConcernsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/HttpControllerTest.php",
+            "@php -d zend.assertions=1 -d assert.exception=1 tests/DirectoryModelsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/HostBoundaryContractsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/PersonOperatingUnitMembershipsContractTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ProfileEnrichmentContractsTest.php",
@@ -115,7 +98,6 @@
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ExternalDatabaseWriterContractsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ResourceModuleContractsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ResourceReferenceTest.php",
-            "@php -d zend.assertions=1 -d assert.exception=1 tests/IdentityQueriesTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/SelfServiceContractsTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/ResourceListQueryTest.php",
             "@php -d zend.assertions=1 -d assert.exception=1 tests/TemplateContractsTest.php",
@@ -138,8 +120,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "1.0.x-dev",
-            "dev-develop": "1.0.x-dev"
+            "dev-main": "2.0.x-dev",
+            "dev-develop": "2.0.x-dev"
         }
     },
     "minimum-stability": "dev",

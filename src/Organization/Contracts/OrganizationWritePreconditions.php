@@ -18,7 +18,7 @@ interface OrganizationWritePreconditions
      * Core rechecks selected predicates under locks at completion. Isolated connections may retain
      * committed App data and require review. Never assume shared Core/App atomicity.
      * Returning confirms registration, not final save success.
-     * Unsupported contexts reject; this does not replace OrganizationDirectory lock methods.
+     * Unsupported contexts reject; this does not replace transactional operating-unit locks.
      *
      * @param array{type: 'legal_entity', id: string, expected: array{active: bool}}|array{type: 'operating_unit', id: string, legal_entity_id: string, as_of: string, expected: array{affiliated?: bool, effective?: bool}} $condition
      */

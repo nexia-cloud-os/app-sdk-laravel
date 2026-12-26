@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Nexia\Signature;
 
 use InvalidArgumentException;
-use Nexia\AppDescriptors\SignatureDocumentDataFieldDescriptor;
+use Nexia\AppDescriptors\DocumentDataFieldDescriptor;
+use Nexia\DocumentData\DocumentDataLimits;
 use Nexia\ResourceReference\ResourceRef;
 
 /**
@@ -69,14 +70,14 @@ final readonly class SignatureBulkBindingExecutionPlan
 
         if (($protectedDocumentVariables !== [] && array_is_list($protectedDocumentVariables))
             || ($protectedDocumentVariableClassifications !== [] && array_is_list($protectedDocumentVariableClassifications))
-            || count($protectedDocumentVariables) > SignatureDocumentDataLimits::MAX_TOP_LEVEL_FIELDS) {
+            || count($protectedDocumentVariables) > DocumentDataLimits::MAX_TOP_LEVEL_FIELDS) {
             throw new InvalidArgumentException('Signature bulk protected document variables and classifications must be bounded objects.');
         }
         foreach ($protectedDocumentVariables as $key => $value) {
-            if (! is_string($key) || ! SignatureDocumentDataFieldDescriptor::isCanonicalKey($key)) {
+            if (! is_string($key) || ! DocumentDataFieldDescriptor::isCanonicalKey($key)) {
                 throw new InvalidArgumentException('Signature bulk protected document variable keys must be canonical field keys.');
             }
-            SignatureDocumentDataLimits::assertBoundedJsonValue($value, "Signature bulk protected document variable [{$key}]");
+            DocumentDataLimits::assertBoundedJsonValue($value, "Signature bulk protected document variable [{$key}]");
         }
         if (array_diff_key($protectedDocumentVariables, $protectedDocumentVariableClassifications) !== []
             || array_diff_key($protectedDocumentVariableClassifications, $protectedDocumentVariables) !== []) {
@@ -87,9 +88,9 @@ final readonly class SignatureBulkBindingExecutionPlan
                 throw new InvalidArgumentException('Signature bulk protected document variable classifications must use SDK enum values.');
             }
         }
-        SignatureDocumentDataLimits::assertPayloadByteLength(
+        DocumentDataLimits::assertPayloadByteLength(
             $protectedDocumentVariables,
-            SignatureDocumentDataLimits::MAX_SNAPSHOT_BYTES,
+            DocumentDataLimits::MAX_SNAPSHOT_BYTES,
             'Signature bulk protected document variables',
         );
         self::assertSignatoryRoles($protectedSignatoryRoles);
@@ -137,7 +138,7 @@ final readonly class SignatureBulkBindingExecutionPlan
             throw new InvalidArgumentException('Signature bulk execution plan signatory roles must exactly cover every participant assignment.');
         }
 
-        SignatureDocumentDataLimits::assertPayloadByteLength(
+        DocumentDataLimits::assertPayloadByteLength(
             [
                 'document_variables' => $protectedDocumentVariables,
                 'document_variable_classifications' => array_map(
@@ -146,7 +147,7 @@ final readonly class SignatureBulkBindingExecutionPlan
                 ),
                 'signatory_roles' => $protectedSignatoryRoles,
             ],
-            SignatureDocumentDataLimits::MAX_SNAPSHOT_BYTES,
+            DocumentDataLimits::MAX_SNAPSHOT_BYTES,
             'Signature bulk protected execution plan',
         );
 
@@ -281,9 +282,9 @@ final readonly class SignatureBulkBindingExecutionPlan
                 }
             }
         }
-        SignatureDocumentDataLimits::assertPayloadByteLength(
+        DocumentDataLimits::assertPayloadByteLength(
             $roles,
-            SignatureDocumentDataLimits::MAX_SNAPSHOT_BYTES,
+            DocumentDataLimits::MAX_SNAPSHOT_BYTES,
             'Signature bulk protected signatory roles',
         );
     }

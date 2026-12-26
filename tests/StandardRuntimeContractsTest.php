@@ -95,6 +95,14 @@ RuntimeDependencyPolicy::validate([...$app, 'require' => [$sdkName => '^1.0']], 
 foreach (['*', '^0.15 || ^1.0', '>=1.0', '^1.0 || ^2.0'] as $ambiguous) {
     $rejects(fn () => RuntimeDependencyPolicy::validate([...$app, 'require' => [$sdkName => $ambiguous]], $one));
 }
+$two = $lock;
+$two['packages'][0]['version'] = 'v2.0.0';
+$twoApp = [...$app, 'require' => [$sdkName => '^2.0']];
+RuntimeDependencyPolicy::validate($twoApp, $two);
+foreach (['*', '^1.0 || ^2.0', '^0.15 || ^2.0', '>=2.0', '^2.0 || ^3.0'] as $ambiguous) {
+    $rejects(fn () => RuntimeDependencyPolicy::validate([...$app, 'require' => [$sdkName => $ambiguous]], $two));
+    $rejects(fn () => RuntimeDependencyPolicy::validate([...$twoApp, 'require-dev' => [$sdkName => $ambiguous]], $two, true));
+}
 $renamedLock = $lock;
 $renamedLock['packages'][0]['replace'] = ['nexia/sdk-laravel' => 'self.version', 'amuzcorp/nexia-app-sdk-laravel' => 'self.version'];
 foreach (array_keys($renamedLock['packages'][0]['replace']) as $oldName) {

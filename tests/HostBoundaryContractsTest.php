@@ -21,13 +21,8 @@ use Nexia\Documents\Contracts\PdfFontProvider;
 use Nexia\Documents\PdfFontAsset;
 use Nexia\Foundation\Contracts\FoundationRecords;
 use Nexia\Identity\Contracts\Actor;
-use Nexia\Identity\Contracts\ActorDirectory;
-use Nexia\Identity\Contracts\BatchActorDirectory;
-use Nexia\Identity\Contracts\BatchCanonicalPartyDirectory;
 use Nexia\Identity\Contracts\Party;
 use Nexia\Identity\Contracts\PartyAccess;
-use Nexia\Identity\Contracts\PartyRelationshipDirectory;
-use Nexia\Identity\Contracts\PartyBusinessDirectory;
 use Nexia\Identity\Contracts\PartyWritePreconditions;
 use Nexia\Identity\Contracts\PersonGenderProfiles;
 use Nexia\Identity\Contracts\PersonLoginInvitations;
@@ -38,15 +33,12 @@ use Nexia\Identity\PersonProfileChangeView;
 use Nexia\Identity\PersonProfileHistoryPage;
 use Nexia\Laravel\Access\Contracts\SubjectPermissionAuthorizer;
 use Nexia\Laravel\Access\Contracts\TenantPermissionSnapshotAuthorizer;
-use Nexia\Laravel\Identity\Contracts\PartyDirectory;
-use Nexia\Laravel\Models\Contracts\HostReferenceResolver;
 use Nexia\ResourceReference\Contracts\ReferenceAvailability;
 use Nexia\Mutation\Contracts\MutationPublisher;
 use Nexia\Navigation\Contracts\NavigationDestinations;
 use Nexia\Organization\Contracts\LegalEntity;
 use Nexia\Organization\Contracts\OperatingUnit;
-use Nexia\Organization\Contracts\OperatingUnitEvidenceDirectory;
-use Nexia\Organization\Contracts\OrganizationDirectory;
+use Nexia\Organization\Contracts\OrganizationWritePreconditions;
 use Nexia\Organization\OperatingUnitEvidence;
 use Nexia\Permission\Contracts\LegalEntityMemberSelfAccessContribution;
 use Nexia\Process\Contracts\AssignmentGroups;
@@ -66,7 +58,6 @@ use Nexia\Signature\SignatureBulkBindingPreviewResult;
 use Nexia\Signature\SignatureBulkBindingReauthorizationResult;
 use Nexia\Tenancy\Contracts\TenantSettings;
 use Nexia\Testing\Contracts\ApprovalTestHost;
-use Nexia\Testing\Contracts\ContributionTestHost;
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
@@ -82,6 +73,7 @@ $definition = new AppDefinition(
     appTablePrefix: 'expense',
 );
 $manifest = new class($definition) extends AbstractPackageAppManifest {};
+assert(! method_exists($manifest, 'tenantFilamentResources'));
 
 if ($manifest->id() !== 'sample' || $manifest->name() !== 'Sample') {
     throw new RuntimeException('Package manifest identity contract changed unexpectedly.');
@@ -156,12 +148,40 @@ if ($preparation->getName() !== 'prepare' || ! $preparation->isDefaultValueAvail
     throw new RuntimeException('Approval idempotency preparation must remain optional for existing callers.');
 }
 
+// Check actual declarations independently of the retirement manifest.
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__.'/../src')) as $file) {
+    if ($file->getExtension() === 'php' && preg_match('/\b(?:interface|class|trait)\s+\w+Directory\b/', file_get_contents($file->getPathname()))) {
+        throw new RuntimeException('Unexpected Directory API in '.$file->getPathname());
+    }
+}
+foreach ([
+    'Nexia\Laravel\Models\Contracts'.'\\'.'HostReferenceResolver',
+    'Nexia\Organization\Contracts'.'\\'.'SiteEligibility',
+    'Nexia\Testing\Contracts'.'\\'.'ContributionTestHost',
+    'Nexia\Approval\Contracts'.'\\'.'ApprovalBindingDirectory',
+    'Nexia\Attachments\Contracts'.'\\'.'AttachmentDirectory',
+    'Nexia\Identity\Contracts'.'\\'.'ActorDirectory',
+    'Nexia\Identity\Contracts'.'\\'.'BatchActorDirectory',
+    'Nexia\Identity\Contracts'.'\\'.'BatchCanonicalPartyDirectory',
+    'Nexia\Identity\Contracts'.'\\'.'BatchPartyDirectory',
+    'Nexia\Identity\Contracts'.'\\'.'BatchPersonProfileDirectory',
+    'Nexia\Identity\Contracts'.'\\'.'PartyBusinessDirectory',
+    'Nexia\Identity\Contracts'.'\\'.'PartyRelationshipDirectory',
+    'Nexia\Identity\Contracts'.'\\'.'PersonProfileDirectory',
+    'Nexia\Laravel\Identity\Contracts'.'\\'.'PartyDirectory',
+    'Nexia\OfficialSeal\Contracts'.'\\'.'OfficialSealDirectory',
+    'Nexia\Organization\Contracts'.'\\'.'OperatingUnitEvidenceDirectory',
+    'Nexia\Organization\Contracts'.'\\'.'OrganizationDirectory',
+    'Nexia\Organization\Contracts'.'\\'.'SiteDirectory',
+] as $retired) {
+    if (interface_exists($retired) || class_exists($retired)) {
+        throw new RuntimeException('Unexpected Directory binding '.$retired);
+    }
+}
+
 foreach ([
     Actor::class,
-    ActorDirectory::class,
     FoundationRecords::class,
-    BatchActorDirectory::class,
-    BatchCanonicalPartyDirectory::class,
     AuthorizedFileReader::class,
     AttachmentStore::class,
     LegalEntity::class,
@@ -173,7 +193,6 @@ foreach ([
     AppRegistrar::class,
     AssignmentGroups::class,
     ApprovalTestHost::class,
-    ContributionTestHost::class,
     ImportPlanProvider::class,
     MutationPublisher::class,
     LegalEntityMemberSelfAccessContribution::class,
@@ -181,19 +200,14 @@ foreach ([
     RecentAuthentication::class,
     ResourceSummaries::class,
     OperatingUnit::class,
-    OperatingUnitEvidenceDirectory::class,
-    OrganizationDirectory::class,
     Party::class,
     PartyAccess::class,
     PersonGenderProfiles::class,
     PersonLoginInvitations::class,
     PersonPartyProvisioner::class,
     PersonProfileHistory::class,
-    PartyDirectory::class,
-    PartyRelationshipDirectory::class,
-    PartyBusinessDirectory::class,
     PartyWritePreconditions::class,
-    HostReferenceResolver::class,
+    OrganizationWritePreconditions::class,
     RoleCatalog::class,
     SubjectPermissionAuthorizer::class,
     TenantPermissionSnapshotAuthorizer::class,
@@ -209,32 +223,24 @@ foreach ([
 foreach ([
     Actor::class => ['key', 'publicId', 'displayLabel', 'partyKey', 'isVerified'],
     FoundationRecords::class => ['create', 'update', 'map', 'register'],
-    ActorDirectory::class => ['findByKey', 'requireByKey', 'findByPublicId', 'findByPartyKey'],
-    BatchActorDirectory::class => ['findByPublicIds'],
-    BatchCanonicalPartyDirectory::class => ['findCanonicalByPublicIds'],
     AuthorizedFileReader::class => ['read'],
-    AttachmentStore::class => ['createGeneratedFile', 'attach', 'exists', 'fileForAttachment', 'downloadHrefIfAuthorized'],
+    AttachmentStore::class => ['listForTargets', 'createGeneratedFile', 'attach', 'exists', 'fileForAttachment', 'downloadHrefIfAuthorized'],
     PdfFontProvider::class => ['forLocale'],
     LegalEntity::class => ['key', 'publicId', 'displayLabel', 'code', 'partyPublicId', 'isActiveOrganization'],
     OperatingUnit::class => ['key', 'publicId', 'displayLabel'],
-    OperatingUnitEvidenceDirectory::class => ['findByKey', 'effectiveForLegalEntity', 'lockForLegalEntity'],
-    OrganizationDirectory::class => ['findLegalEntity', 'legalEntity', 'findActiveLegalEntity', 'findActiveLegalEntityByKey', 'findOperatingUnit', 'operatingUnit'],
     Party::class => ['key', 'publicId', 'displayLabel', 'isPerson', 'isOrganization', 'isArchived'],
     PartyAccess::class => ['allows'],
     PersonGenderProfiles::class => ['read', 'update'],
     PersonLoginInvitations::class => ['status', 'invite'],
     PersonPartyProvisioner::class => ['ensureForDirectorySubject'],
     PersonProfileHistory::class => ['pageForAuthorizedHr'],
-    PartyDirectory::class => ['findByPublicId', 'findCanonicalByPublicId', 'requireByPublicId', 'exists', 'findByPublicIds', 'orderByDisplayLabel'],
-    PartyRelationshipDirectory::class => ['findVisibleByPublicId'],
-    PartyBusinessDirectory::class => ['activeRoles', 'activeRelationships', 'search'],
     PartyWritePreconditions::class => ['register'],
+    OrganizationWritePreconditions::class => ['register'],
     ProcessRuntime::class => ['hasPublishedEventStart', 'findInstance', 'correlateReceiveTask', 'deliverMessage'],
     RecentAuthentication::class => ['isFresh'],
     ApprovalIdempotency::class => ['execute'],
     ResourceSummaries::class => ['resolve', 'summarize'],
     ApprovalTestHost::class => ['createCase', 'caseCount', 'publishBusinessTemplate', 'approve'],
-    ContributionTestHost::class => ['permissionDefinitions', 'rolePresets', 'pageElements', 'agentManifest'],
     ImportPlanProvider::class => ['planFor'],
     MutationPublisher::class => ['resourceChanged', 'actionSucceeded'],
     LegalEntityMemberSelfAccessContribution::class => ['legalEntityMemberSelfAccessKeys'],

@@ -13,5 +13,3 @@ enum DocumentDataStatus: string
     case Stale = 'stale';
     case Unavailable = 'unavailable';
 }
-
-class_alias(DocumentDataStatus::class, \Nexia\Signature\SignatureDocumentDataStatus::class);

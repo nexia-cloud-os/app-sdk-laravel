@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Nexia\Laravel\ResourceComposition;
 
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
-use Nexia\Organization\Contracts\OrganizationDirectory;
-use Throwable;
+use Nexia\Laravel\Directory\Internal\UsesDirectoryHost;
 
 /** Projects already-authorized organization targets and directory references as public UUIDs and display labels without a Core-table join. */
 final class OrganizationReferenceProjection
 {
+    use UsesDirectoryHost;
+
     /** @param list<array{legal_entity_id:int,operating_unit_id:int|null}> $targets */
     public static function legalEntity(Builder $query, string $sourceColumn, array $targets): Builder
     {
@@ -23,25 +22,12 @@ final class OrganizationReferenceProjection
     public static function legalEntityExpression(Builder $query, string $sourceExpression, array $targets): Builder
     {
         $keys = self::keys($targets, 'legal_entity_id');
-        try {
-            if (Schema::hasTable('legal_entities')) {
-                $allKeys = DB::table('legal_entities')
-                    ->whereNull('deleted_at')
-                    ->pluck('id')
-                    ->map(static fn ($id): int => (int) $id)
-                    ->all();
-                if ($allKeys !== []) {
-                    $keys = array_values(array_unique(array_merge($keys, $allKeys)));
-                }
-            }
-        } catch (Throwable) {
-        }
 
         return self::project(
             $query,
             $sourceExpression,
             'legal_entity_public_id',
-            app(OrganizationDirectory::class)->legalEntityPublicIdsByKeys($keys),
+            (self::directoryHost()->organizations)()->legalEntityPublicIdsByKeys($keys),
         );
     }
 
@@ -49,25 +35,12 @@ final class OrganizationReferenceProjection
     public static function operatingUnit(Builder $query, string $sourceColumn, array $targets): Builder
     {
         $keys = self::keys($targets, 'operating_unit_id');
-        try {
-            if (Schema::hasTable('operating_units')) {
-                $allUnitKeys = DB::table('operating_units')
-                    ->whereNull('deleted_at')
-                    ->pluck('id')
-                    ->map(static fn ($id): int => (int) $id)
-                    ->all();
-                if ($allUnitKeys !== []) {
-                    $keys = array_values(array_unique(array_merge($keys, $allUnitKeys)));
-                }
-            }
-        } catch (Throwable) {
-        }
 
         return self::project(
             $query,
             $sourceColumn,
             'operating_unit_public_id',
-            app(OrganizationDirectory::class)->operatingUnitPublicIdsByKeys($keys),
+            (self::directoryHost()->organizations)()->operatingUnitPublicIdsByKeys($keys),
         );
     }
 
@@ -75,24 +48,8 @@ final class OrganizationReferenceProjection
     public static function legalEntityLabel(Builder $query, string $sourceColumn, array $targets): Builder
     {
         $keys = self::keys($targets, 'legal_entity_id');
-        try {
-            if (Schema::hasTable('legal_entities')) {
-                $rows = DB::table('legal_entities')
-                    ->whereNull('deleted_at')
-                    ->select(['id', 'display_label'])
-                    ->get();
-                $labels = [];
-                foreach ($rows as $row) {
-                    $labels[(int) $row->id] = (string) $row->display_label;
-                }
-                if ($labels !== []) {
-                    return self::projectLabels($query, $sourceColumn, 'legal_entity_label', $labels);
-                }
-            }
-        } catch (Throwable) {
-        }
 
-        $directory = app(OrganizationDirectory::class);
+        $directory = (self::directoryHost()->organizations)();
         $labels = [];
         foreach ($directory->findLegalEntitiesByKeys($keys) as $entity) {
             $labels[(int) $entity->key()] = $entity->displayLabel();
@@ -105,24 +62,8 @@ final class OrganizationReferenceProjection
     public static function operatingUnitLabel(Builder $query, string $sourceColumn, array $targets): Builder
     {
         $keys = self::keys($targets, 'operating_unit_id');
-        try {
-            if (Schema::hasTable('operating_units')) {
-                $rows = DB::table('operating_units')
-                    ->whereNull('deleted_at')
-                    ->select(['id', 'display_label'])
-                    ->get();
-                $labels = [];
-                foreach ($rows as $row) {
-                    $labels[(int) $row->id] = (string) $row->display_label;
-                }
-                if ($labels !== []) {
-                    return self::projectLabels($query, $sourceColumn, 'operating_unit_label', $labels);
-                }
-            }
-        } catch (Throwable) {
-        }
 
-        $directory = app(OrganizationDirectory::class);
+        $directory = (self::directoryHost()->organizations)();
         $labels = [];
         foreach ($directory->findOperatingUnitsByKeys($keys) as $unit) {
             $labels[(int) $unit->key()] = $unit->displayLabel();

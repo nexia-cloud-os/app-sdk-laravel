@@ -8,11 +8,13 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Nexia\Identity\Contracts\Actor;
-use Nexia\Identity\Contracts\ActorDirectory;
+use Nexia\Laravel\Directory\Internal\UsesDirectoryHost;
 use Nexia\Organization\Contracts\LegalEntity as LegalEntityContext;
 
 final class User extends DirectoryModel
 {
+    use UsesDirectoryHost;
+
     use SoftDeletes;
 
     protected $table = 'public.nexia_directory_query_users';
@@ -34,13 +36,18 @@ final class User extends DirectoryModel
             $entity instanceof LegalEntityContext => $entity->key(),
             default => $entity,
         };
-        $actors = app(ActorDirectory::class)->activeForLegalEntity($key);
+        $actors = (self::directoryHost()->actors)()->activeForLegalEntity($key);
 
         return $query->whereKey(array_map(static fn (Actor $actor) => $actor->key(), $actors));
     }
 
+    public static function activeActor(string $publicId, int|string $legalEntityKey): ?Actor
+    {
+        return (self::directoryHost()->actors)()->activeByPublicIdForLegalEntity($publicId, $legalEntityKey);
+    }
+
     public function actor(): ?Actor
     {
-        return app(ActorDirectory::class)->findByKey($this->getKey(), $this->trashed());
+        return (self::directoryHost()->actors)()->findByKey($this->getKey(), $this->trashed());
     }
 }

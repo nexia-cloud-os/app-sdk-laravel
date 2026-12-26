@@ -100,5 +100,3 @@ final class DocumentDataLimits
         }
     }
 }
-
-class_alias(DocumentDataLimits::class, \Nexia\Signature\SignatureDocumentDataLimits::class);

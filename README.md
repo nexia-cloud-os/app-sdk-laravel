@@ -1,8 +1,10 @@
 # Nexia App SDK for Laravel
 
-Nexia will soon support only Laravel and React SDK versions 1.0 and later.
-The exact end date for 0.x support will be announced separately.
-Check Core and runtime compatibility before switching. See the
+Keep the SDK versions pinned by existing Apps, including 0.x, until their
+target hosts support the replacement. Check both
+Laravel and React requirements before switching. Remove the 1.x manifest
+hook `tenantFilamentResources()`. SDK 2 removes the unimplemented
+`ContributionTestHost`. Test App contributions and the manifest directly. See the
 [SDK migration guide](https://developers.nexia.to/docs/app-sdk-overview).
 
 `nexia-cloud-os/sdk-laravel` provides the `Nexia\*` PHP contracts,
@@ -15,6 +17,35 @@ SDK package during the package split.
 For package development, run `composer test` from this directory. The PHP
 package does not require the React package or Node tooling.
 
+## Migrating to 2.0
+
+Use this source only with a host that supports the same SDK generation. Keep
+existing Apps on their approved locks until the matching runtime is available.
+Do not combine 1.x and 2.x in a single SDK requirement.
+
+- Replace `IdentityQueries` with read-only models under `Nexia\Laravel\Directory`
+  and `Party::profiles($keys)`. Split mixed batches by authority and purpose.
+  Keep input positions, repeated keys, missing values and per-item failures.
+- Use Eloquent for ordinary reads of already authorized data. Filter the allowed
+  keys before paging or projecting fields. All 15 public Directory interfaces,
+  `SiteEligibility` and `HostReferenceResolver` are removed in 2.0. Use
+  `$record->legalEntity`, `$unit->context()` and `User::activeActor()` for
+  host-backed decisions. Never import internal adapters. Verify the database
+  supports each projection before switching the App.
+- Use `ApprovalRequirements::availabilityFor`, `AttachmentStore::listForTargets`
+  and `OfficialSealUseService::activeForLegalEntity` for service-specific reads.
+  Replace required reads with a nullable lookup and explicit failure handling.
+  The [migration table](https://developers.nexia.to/docs/building-apps-sdk-query-migration)
+  lists the retired methods and the remaining host paths. Remove both the
+  Legal Entity hierarchy revision lookup and its model shortcut. Neither host
+  maintains a revision value.
+- Implement `Nexia\DocumentData\Contracts\DocumentDataSourceProvider` with
+  `DocumentDataQuery` and `DocumentDataResult` from `Nexia\DocumentData`.
+  Use `DocumentDataContractDescriptor` and `DocumentDataFieldDescriptor` in
+  `Nexia\AppDescriptors`. Keep the signature-specific contribution and source
+  descriptor. Restore stored PHP objects in their original SDK before exchanging
+  validated payloads. Never rewrite serialized class names in place.
+
 ## Moving to 1.0
 
 Require `nexia-cloud-os/sdk-laravel` at `^1.0` on a compatible host. Update
@@ -23,8 +54,8 @@ reads, including calls to `WorkforceAssignments::resolve()`. Keep
 `ResourceReferences` for `authorized()` and `hasProvider()`.
 
 Use the `Party` and `User` directory models for new identity reads and
-`PersonProfileDirectory` for profiles. `IdentityQueries` remains deprecated.
-Existing mixed batches preserve order and report failures per item.
+`Party::profiles($keys)` for profiles in SDK 2. SDK 1.x retains the deprecated
+`IdentityQueries` compatibility entry point.
 
 ```php
 use Nexia\ResourceReference\ReferenceQueryResult;
@@ -75,7 +106,7 @@ only for provider-owned context filters. Owner contributions still implement
 their declared methods. New event publishers use `EventDraft` with
 `EventPublisher`. Keep `EventEnvelope` for receipt and replay.
 
-For `OrganizationDirectory::findActiveLegalEntity()`,
+In SDK 1.x, for `OrganizationDirectory::findActiveLegalEntity()`,
 `findActiveLegalEntityByKey()` and `legalEntityKeyByPublicId($id, true)`,
 verify that the active entity has an organization Party. Older Core versions
 may check status alone. The default key lookup omits this filter. Always
@@ -605,8 +636,8 @@ not eligible batches. Keep uncertain results under their original request keys.
 
 ### Party business classifications and relationships
 
-`PartyBusinessDirectory` reads active Party roles and directed relationships in
-batches, or searches active Parties using role codes and an independent person /
+`Party::roles()` and `Party::relationships()` read active roles and directed relationships in
+batches. `Party::searchByRoles()` filters by role codes and an independent person /
 organization filter. The current actor needs directory read authority; results
 are limited to Parties and relationship endpoints that actor can see. A role
 such as `core.customer` is a classification of a Party, not a directed edge.
@@ -629,7 +660,7 @@ explicitly to preserve the default effective-range window across pages.
 
 ### Optional batch identity and complete range queries
 
-Compatible hosts may implement `BatchActorDirectory::findByPublicIds()` and `BatchCanonicalPartyDirectory::findCanonicalByPublicIds()`. Check for each optional interface before use and retain the existing single-ID lookup. Actor visibility and Party merge/visibility semantics remain unchanged; missing or invisible parties are omitted.
+On SDK 1.x, compatible hosts may implement `BatchActorDirectory::findByPublicIds()` and `BatchCanonicalPartyDirectory::findCanonicalByPublicIds()`. Check for each optional interface before use and retain the existing single-ID lookup. Actor visibility and Party merge/visibility semantics remain unchanged; missing or invisible parties are omitted.
 
 For paged reads across legal entities, build one `query($key, $context)->effectiveRange($from, $until)->page($page, $perPage)` per entity. When a transport failure may affect neighboring reads, execute them with `queryBatch($queries)->allowSharedFailure()->get()`. Each result belongs to its original input position. A supporting runtime can combine the exchanges. Older transports continue to execute queries individually.
 

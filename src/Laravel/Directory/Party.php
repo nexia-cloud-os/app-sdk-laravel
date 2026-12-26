@@ -9,17 +9,16 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Collection;
 use Nexia\Identity\Contracts\Actor;
-use Nexia\Identity\Contracts\BatchCanonicalPartyDirectory;
-use Nexia\Identity\Contracts\BatchPartyDirectory;
 use Nexia\Identity\Contracts\Party as PartyIdentity;
-use Nexia\Identity\Contracts\PartyBusinessDirectory;
-use Nexia\Identity\Contracts\PartyRelationshipDirectory;
 use Nexia\Identity\PartyRelationship;
 use Nexia\Identity\PersonDirectoryEntry;
-use Nexia\Laravel\Identity\Contracts\PartyDirectory;
+use Nexia\Identity\PersonProfileView;
+use Nexia\Laravel\Directory\Internal\UsesDirectoryHost;
 
 final class Party extends DirectoryModel
 {
+    use UsesDirectoryHost;
+
     use SoftDeletes;
 
     protected $table = 'public.nexia_directory_parties';
@@ -45,7 +44,7 @@ final class Party extends DirectoryModel
 
     public function scopeWithRoles(Builder $query, Actor $actor, array $roles): Builder
     {
-        $directory = app(PartyBusinessDirectory::class);
+        $directory = (self::directoryHost()->relationships)();
         $ids = [];
         for ($page = 1; ; $page++) {
             // shortcut: bound the lookup before the App SQL runs; use searchByRoles for a broad directory.
@@ -64,47 +63,37 @@ final class Party extends DirectoryModel
 
     public static function searchByRoles(Actor $actor, array $roles, string $search = '', array $types = [], int $perPage = 25, int $page = 1): Paginator
     {
-        $result = app(PartyBusinessDirectory::class)->search($actor, $search, $roles, $types, $page, $perPage);
+        $result = (self::directoryHost()->relationships)()->search($actor, $search, $roles, $types, $page, $perPage);
 
         return (new Paginator($result['items'], $perPage, $page))->hasMorePagesWhen($result['has_more']);
     }
 
     public static function canonical(string $publicId): ?self
     {
-        $party = app(PartyDirectory::class)->findCanonicalByPublicId($publicId);
-
-        return $party === null ? null : self::fromIdentity($party);
+        return self::canonicalMany([$publicId])->first();
     }
 
     public static function canonicalMany(array $publicIds): Collection
     {
-        $directory = app(PartyDirectory::class);
-        $parties = $directory instanceof BatchCanonicalPartyDirectory
-            ? $directory->findCanonicalByPublicIds($publicIds)
-            : array_filter(array_map($directory->findCanonicalByPublicId(...), array_unique($publicIds)));
+        $parties = (self::directoryHost()->parties)()->findCanonicalByPublicIds($publicIds);
 
         return collect(array_values($parties))->map(self::fromIdentity(...));
     }
 
     public static function peopleByEmail(string $email, int $limit = 2): Collection
     {
-        return collect(app(PartyDirectory::class)->activePeopleByEmail($email, $limit))->map(self::fromIdentity(...));
+        return self::peopleByEmails([$email], $limit)->get(mb_strtolower(trim($email)), collect());
     }
 
     public static function peopleByEmails(array $emails, int $limit = 2): Collection
     {
-        $directory = app(PartyDirectory::class);
-        if (! $directory instanceof BatchPartyDirectory) {
-            throw new \LogicException('The host does not support batch Party email lookup.');
-        }
-
-        return collect($directory->activePeopleByEmails($emails, $limit))
+        return collect((self::directoryHost()->parties)()->activePeopleByEmails($emails, $limit))
             ->map(static fn (array $people) => collect($people)->map(self::fromIdentity(...)));
     }
 
     public static function searchPeople(string $search, int $limit = 25, array $excludedKeys = []): Collection
     {
-        return collect(app(PartyDirectory::class)->searchActivePeople($search, $limit, $excludedKeys))
+        return collect((self::directoryHost()->parties)()->searchActivePeople($search, $limit, $excludedKeys))
             ->map(static fn (PersonDirectoryEntry $person) => (new self)->newFromBuilder([
                 'key' => $person->key, 'public_id' => $person->publicId, 'display_label' => $person->displayLabel,
                 'person' => true, 'organization' => false, 'archived' => false, 'contact_email' => $person->contactEmail,
@@ -113,17 +102,43 @@ final class Party extends DirectoryModel
 
     public static function roles(Actor $actor, array $publicIds): Collection
     {
-        return collect(app(PartyBusinessDirectory::class)->activeRoles($actor, $publicIds));
+        return collect((self::directoryHost()->relationships)()->activeRoles($actor, $publicIds));
     }
 
     public static function relationships(Actor $actor, array $publicIds): Collection
     {
-        return collect(app(PartyBusinessDirectory::class)->activeRelationships($actor, $publicIds));
+        return collect((self::directoryHost()->relationships)()->activeRelationships($actor, $publicIds));
     }
 
     public static function relationship(Actor $actor, string $publicId): ?PartyRelationship
     {
-        return app(PartyRelationshipDirectory::class)->findVisibleByPublicId($actor, $publicId);
+        return (self::directoryHost()->relationships)()->findVisibleByPublicId($actor, $publicId);
+    }
+
+    /** @return Collection<int|string, PersonProfileView> Authorized profiles keyed by Party key. */
+    public static function profiles(array $partyKeys): Collection
+    {
+        return collect((self::directoryHost()->profiles)()->findByPartyKeys($partyKeys));
+    }
+
+    public function profile(): ?PersonProfileView
+    {
+        return self::profiles([$this->getKey()])->get($this->getKey());
+    }
+
+    public function scopeOrderedByDisplayLabel(Builder $query, string $direction = 'asc'): Builder
+    {
+        return (self::directoryHost()->parties)()->orderByDisplayLabel($query, $this->getQualifiedKeyName(), $direction);
+    }
+
+    public function scopeMatchingDisplayLabel(Builder $query, string $search): Builder
+    {
+        return (self::directoryHost()->parties)()->whereDisplayLabelMatches($query, $this->getQualifiedKeyName(), $search);
+    }
+
+    public static function searchActive(string $search, int $limit = 25): Collection
+    {
+        return collect((self::directoryHost()->parties)()->activeSearch($search, $limit))->map(self::fromIdentity(...));
     }
 
     private static function fromIdentity(PartyIdentity $party): self

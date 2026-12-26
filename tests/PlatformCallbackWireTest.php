@@ -9,7 +9,7 @@ use Nexia\Approval\Resolver\{ResolvedApprovalLine, ResolutionError, ResolutionEr
 use Nexia\Approval\Domain\{ApprovalLineStepDefinition};
 use Nexia\Approval\Domain\Enums\ApprovalStepKind;
 use Nexia\Process\{ProcessWorkActionResult, ProcessUserTaskSubmissionResult};
-use Nexia\Signature\{SignatureDocumentDataResult, SignatureDocumentDataStatus, SignatureDocumentDataResolvedItem, SignatureDocumentDataCandidate};
+use Nexia\DocumentData\{DocumentDataResult, DocumentDataStatus, DocumentDataResolvedItem, DocumentDataCandidate};
 use Nexia\ResourceReference\ResourceRef;
 
 $ref = new ResourceRef('sample', 'sample.record', '1', 'Synthetic');
@@ -48,8 +48,8 @@ foreach ([
     ['process.user_task', new \Nexia\Process\ProcessUserTaskSubmissionInvocation('sample', 'submit', 'sample.form', '1', 'process', 1, 'task', 'once', $entity, $actor, $ref, [], taskContext: ['multi_instance_item' => ['public_id' => 'item-1', 'label' => 'Review'], 'multi_instance_index' => 0])],
     ['approval.subject', new \Nexia\Approval\Resolver\ResolverContext($actor, $entity, $ref, subjectActor: $actor)],
     ['approval.resolve', new \Nexia\Approval\Resolver\ResolverContext($actor, $entity, $ref, subjectActor: $actor)],
-    ['signature.data', new \Nexia\Signature\SignatureDocumentDataQuery($tenant, $entity, $actor,
-        \Nexia\Signature\SignatureDocumentDataPurpose::SignatureRequestPreparation, 'sample', 'sample.document', 1, $ref,
+    ['signature.data', new \Nexia\DocumentData\DocumentDataQuery($tenant, $entity, $actor,
+        \Nexia\DocumentData\DocumentDataPurpose::SignatureRequestPreparation, 'sample', 'sample.document', 1, $ref,
         ['record' => $ref], $ref, new DateTimeImmutable('2026-09-28T00:00:00+00:00'), ['name'], [$ref])],
 ] as [$method, $input]) {
     $wire = json_decode(json_encode(PlatformCallbackWire::input($input), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
@@ -65,8 +65,8 @@ foreach ([
     ['process.user_task', new ProcessUserTaskSubmissionResult(['saved' => true])],
     ['approval.resolve', ResolvedApprovalLine::resolved([[new ApprovalLineStepDefinition(ApprovalStepKind::Approval, 1)]])],
     ['approval.resolve', ResolvedApprovalLine::failed([new ResolutionError(ResolutionErrorCode::Unresolved, 'Unavailable')])],
-    ['signature.data', new SignatureDocumentDataResult(SignatureDocumentDataStatus::Resolved, resolvedItems: [new SignatureDocumentDataResolvedItem($ref, '1', null, new DateTimeImmutable('2026-09-28T00:00:00+00:00'), ['name' => 'Synthetic'])])],
-    ['signature.data', new SignatureDocumentDataResult(SignatureDocumentDataStatus::SelectionRequired, candidates: [new SignatureDocumentDataCandidate($ref, '1', null, new DateTimeImmutable('2026-09-28T00:00:00+00:00'))])],
+    ['signature.data', new DocumentDataResult(DocumentDataStatus::Resolved, resolvedItems: [new DocumentDataResolvedItem($ref, '1', null, new DateTimeImmutable('2026-09-28T00:00:00+00:00'), ['name' => 'Synthetic'])])],
+    ['signature.data', new DocumentDataResult(DocumentDataStatus::SelectionRequired, candidates: [new DocumentDataCandidate($ref, '1', null, new DateTimeImmutable('2026-09-28T00:00:00+00:00'))])],
 ] as [$method, $result]) {
     $wire = json_decode(json_encode(PlatformCallbackWire::result($result), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
     assert(PlatformCallbackWire::result(PlatformCallbackWire::restoreResult($method, $wire)) === $wire);

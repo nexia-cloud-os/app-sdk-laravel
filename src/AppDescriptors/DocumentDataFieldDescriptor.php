@@ -6,11 +6,11 @@ namespace Nexia\AppDescriptors;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
-use Nexia\ResourceReference\ResourceRef;
-use Nexia\Signature\SignatureDataClassification;
 use Nexia\DocumentData\DocumentDataFieldType;
 use Nexia\DocumentData\DocumentDataFormatter;
 use Nexia\DocumentData\DocumentDataLimits;
+use Nexia\ResourceReference\ResourceRef;
+use Nexia\Signature\SignatureDataClassification;
 
 /**
  * Closed, bounded schema for one protected value that an App may make
@@ -423,5 +423,3 @@ final readonly class DocumentDataFieldDescriptor
         return $data[$key];
     }
 }
-
-class_alias(DocumentDataFieldDescriptor::class, \Nexia\AppDescriptors\SignatureDocumentDataFieldDescriptor::class);

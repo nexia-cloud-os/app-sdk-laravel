@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 $manifest = json_decode((string) file_get_contents(__DIR__.'/../contract/retired-symbols.json'), true, flags: JSON_THROW_ON_ERROR);
 require_once __DIR__.'/../vendor/autoload.php';
+assert($manifest['sdkMajor'] === 2);
 
 foreach ($manifest['referenceReads'] as $method) {
     foreach ([
@@ -26,7 +27,7 @@ foreach ($manifest['php'] as $name) {
         }
         continue;
     }
-    if (class_exists($name) || interface_exists($name) || trait_exists($name)) {
+    if (class_exists($name) || interface_exists($name) || trait_exists($name) || enum_exists($name)) {
         throw new RuntimeException("Retired SDK type is still loadable: $name");
     }
     if (str_starts_with($name, 'Nexia\\ResourceReference\\') && str_contains($guide, basename(str_replace('\\', '/', $name)))) {
@@ -49,8 +50,33 @@ try {
         ["<?php \$type = '".$symbol."';", 1],
         ['<?php new ResourceRef();', 0],
         ['<?php new GroupedResourceReferences();', 1],
+        ['<?php use Nexia\Testing\Contracts\{ContributionTestHost as Host};', 1],
+        ['<?php use Local\ContributionTestHost;', 0],
+        ['<?php use Nexia\AppRuntime\AbstractPackageAppManifest as Base; class M extends Base { public function tenantFilamentResources() {} }', 1],
+        ['<?php use Local\AbstractPackageAppManifest; class M extends AbstractPackageAppManifest { public function tenantFilamentResources() {} }', 0],
+        ['<?php use Nexia\AppRuntime\Contracts\AppManifest; function load(AppManifest $m) { $m->tenantFilamentResources(); }', 1],
+        ['<?php use Nexia\Identity\Contracts\ActorDirectory as Users; function f(Users $users) { $users->existsByKey(2); }', 1],
+        ['<?php app(\Nexia\Organization\Contracts\OrganizationDirectory::class)->requireLegalEntityByKey(1);', 1],
+        ['<?php use Nexia\Laravel\Directory\LegalEntity; function f(LegalEntity $entity) { $entity->hierarchyRevision(); }', 1],
+        ['<?php use Local\LegalEntity; function f(LegalEntity $entity) { $entity->hierarchyRevision(); }', 0],
+        ['<?php use Nexia\Laravel\Identity\Contracts\PartyDirectory; class A { function __construct(private PartyDirectory $p) {} function read() { $this->p->exists("x"); }}', 1],
+        ['<?php use Nexia\Laravel\Identity\Contracts\PartyDirectory; function f(PartyDirectory $p, $q) { $p->findByPublicId("x"); $q->exists(); }', 1],
+        ['<?php use Nexia\Identity\Contracts\{Actor, ActorDirectory as A};', 1],
+        ['<?php $type = "Nexia\Identity\Contracts\ActorDirectory";', 1],
+        ['<?php use Nexia\Laravel\Directory\Internal\ActorSource;', 1],
+        ['<?php use Nexia\Laravel\{Directory\Internal\DirectoryHost};', 1],
+        ['<?php use Nexia\Organization\{Contracts\OrganizationDirectory as D}; app(D::class);', 1],
+        ['<?php use Nexia\{Identity\Contracts as Id, Organization\Contracts\LegalEntity}; app(Id\ActorDirectory::class);', 1],
+        ['<?php use Nexia\Laravel\{Directory\Party, Directory\User};', 0],
+        ['<?php use Nexia\Laravel\Directory\Party;', 0],
+        ['<?php use Nexia\Identity\Contracts as Id; app(Id\ActorDirectory::class);', 1],
+        ['<?php use Nexia\Laravel\Directory as Models; app(Models\Internal\PartySource::class);', 1],
+        ['<?php use Nexia\Laravel\Directory as Models; Models\Party::find(1);', 0],
+        ['<?php use Local\ActorDirectory; function f(ActorDirectory $d) { $d->existsByKey(1); }', 0],
         [$imports.'class Reader { function __construct(private readonly ResourceReferences $refs) {} function read() { $this->refs->resolve("x"); }}', 1],
         [$imports.'$refs = app(ResourceReferences::class); $refs?->searchPage("x");', 1],
+        [$imports.'$this->refs = app(ResourceReferences::class); $this->refs->resolve("x");', 1],
+        [$imports.'$this->refs = app(ResourceReferences::class); $this->other->resolve("x");', 0],
         [$imports.'app(ResourceReferences::class)->resolveMany($ids);', 1],
         ['<?php use Nexia\ResourceReference\Contracts\ResourceReferenceQueries as Reads; function read(Reads $r) { $r->search("x"); }', 1],
         ['<?php function read(\Nexia\ResourceReference\Contracts\ResourceReferences $r) { $r->searchBatch([]); }', 1],
@@ -58,6 +84,10 @@ try {
         [$imports.'app(ResourceReferences::class)->authorized(); // app(ResourceReferences::class)->resolve()', 0],
         ['<?php use Local\ResourceReferences; function local(ResourceReferences $r) { $r->resolve(); }', 0],
         ['<?php use Nexia\ResourceReference\Contracts\ResourceReferenceQueries; function read(ResourceReferenceQueries $r) { $r->query("x")->search("x")->get(); }', 0],
+        ['import type { NxAvatarProps } from "@nexia/sdk"', 1],
+        ['import type { NxAvatarProps } from "@nexia/sdk/host"', 0],
+        ['import { FavoriteButton } from "@nexia/sdk"', 1],
+        ['import * as Host from "@nexia/sdk/host"; Host.signatureCapabilityIdentity()', 1],
         ['import { NxFoundationItemEditor as OldEditor } from "@nexia/sdk/host"', 1],
         ['import type { FoundationFinanceEditHandle } from "@nexia/sdk/host"', 1],
         ['import { NxFoundationRecord as NxFoundationItemEditor } from "@nexia/sdk/host"', 0],
@@ -77,7 +107,7 @@ try {
             $fixture = $temporary.'.tsx';
         }
         file_put_contents($fixture, $source);
-        $process = proc_open([PHP_BINARY, __DIR__.'/../bin/check-retired-symbols.php', $fixture], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open([PHP_BINARY, __DIR__.'/../bin/check-retired-symbols.php', '--app', $fixture], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         assert(is_resource($process));
         $output = stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
         fclose($pipes[1]);

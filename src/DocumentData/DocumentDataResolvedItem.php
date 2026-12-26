@@ -90,8 +90,8 @@ final class DocumentDataResolvedItem
         ];
     }
 
-    // 0.15.1 already knows the public alias, but PHP requires its original private keys.
-    private const STORED_PREFIX = "\0".\Nexia\Signature\SignatureDocumentDataResolvedItem::class."\0";
+    // Keep the persisted private-property keys without loading a legacy class.
+    private const STORED_PREFIX = "\0".'Nexia\\Signature\\SignatureDocumentDataResolvedItem'."\0";
 
     public function __serialize(): array
     {
@@ -117,5 +117,3 @@ final class DocumentDataResolvedItem
         );
     }
 }
-
-class_alias(DocumentDataResolvedItem::class, \Nexia\Signature\SignatureDocumentDataResolvedItem::class);

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Nexia\Platform;
 
-use Nexia\Signature\SignatureBulkBindingPreviewContext;
-use Nexia\Signature\SignatureBulkBindingLifecycleContext;
 use Nexia\Signature\SignatureBulkBindingExecutionContext;
+use Nexia\Signature\SignatureBulkBindingLifecycleContext;
+use Nexia\Signature\SignatureBulkBindingPreviewContext;
 use Nexia\Signature\SignatureBulkBindingPreviewResult;
 use Nexia\Signature\SignatureBulkBindingReauthorizationResult;
 use DateTimeImmutable;
@@ -18,7 +18,7 @@ use Nexia\Identity\Contracts\Actor;
 use Nexia\Organization\Contracts\LegalEntity;
 use Nexia\Process\{ProcessWorkActionInvocation, ProcessWorkActionResult, ProcessWorkActionSuspension, ProcessUserTaskSubmissionInvocation, ProcessUserTaskSubmissionResult};
 use Nexia\ResourceReference\ResourceRef;
-use Nexia\Signature\{SignatureDocumentDataQuery, SignatureDocumentDataPurpose, SignatureDocumentDataResult, SignatureDocumentDataStatus, SignatureDocumentDataCandidate, SignatureDocumentDataResolvedItem, SignatureDocumentDataDiagnostic, SignatureDocumentDataDiagnosticCode};
+use Nexia\DocumentData\{DocumentDataQuery, DocumentDataPurpose, DocumentDataResult, DocumentDataStatus, DocumentDataCandidate, DocumentDataResolvedItem, DocumentDataDiagnostic, DocumentDataDiagnosticCode};
 use Nexia\Tenancy\Contracts\TenantIdentity;
 use Nexia\SelfService\{SelfWorkContextQuery, SelfServiceActionQuery, SelfWorkContextOption, SelfServiceActionItem};
 
@@ -64,7 +64,7 @@ final class PlatformCallbackWire
             'code' => $entity->code(), 'party_public_id' => $entity->partyPublicId(), 'active' => $entity->isActiveOrganization()];
     }
 
-    public static function input(ProcessWorkActionInvocation|ProcessUserTaskSubmissionInvocation|ResolverContext|SignatureDocumentDataQuery|SignatureBulkBindingPreviewContext|SignatureBulkBindingExecutionContext|SignatureBulkBindingLifecycleContext|SelfWorkContextQuery|SelfServiceActionQuery $value): array
+    public static function input(ProcessWorkActionInvocation|ProcessUserTaskSubmissionInvocation|ResolverContext|DocumentDataQuery|SignatureBulkBindingPreviewContext|SignatureBulkBindingExecutionContext|SignatureBulkBindingLifecycleContext|SelfWorkContextQuery|SelfServiceActionQuery $value): array
     {
         if ($value instanceof SignatureBulkBindingPreviewContext || $value instanceof SignatureBulkBindingExecutionContext || $value instanceof SignatureBulkBindingLifecycleContext) return SignatureBulkCallbackWire::input($value);
         $data = get_object_vars($value);
@@ -83,7 +83,7 @@ final class PlatformCallbackWire
         return $data;
     }
 
-    public static function restoreInput(string $method, array $data, Actor $actor, ?LegalEntity $entity, ?Actor $subjectActor = null, ?TenantIdentity $tenant = null): ProcessWorkActionInvocation|ProcessUserTaskSubmissionInvocation|ResolverContext|SignatureDocumentDataQuery|SignatureBulkBindingPreviewContext|SignatureBulkBindingExecutionContext|SignatureBulkBindingLifecycleContext|SelfWorkContextQuery|SelfServiceActionQuery
+    public static function restoreInput(string $method, array $data, Actor $actor, ?LegalEntity $entity, ?Actor $subjectActor = null, ?TenantIdentity $tenant = null): ProcessWorkActionInvocation|ProcessUserTaskSubmissionInvocation|ResolverContext|DocumentDataQuery|SignatureBulkBindingPreviewContext|SignatureBulkBindingExecutionContext|SignatureBulkBindingLifecycleContext|SelfWorkContextQuery|SelfServiceActionQuery
     {
         if (in_array($method, ['signature.bulk.preview', 'signature.bulk.reauthorize', 'signature.bulk.lifecycle'], true)) return SignatureBulkCallbackWire::restore($method, $data, $actor, $entity, $tenant);
         $actorKey = in_array($method, ['approval.resolve', 'approval.subject'], true) ? 'submitter' : 'actor';
@@ -117,9 +117,9 @@ final class PlatformCallbackWire
             throw new InvalidArgumentException('Unsupported callback or tenant.');
         }
         $data['tenant'] = $tenant;
-        $data['purpose'] = SignatureDocumentDataPurpose::from($data['purpose']);
+        $data['purpose'] = DocumentDataPurpose::from($data['purpose']);
         $data['asOf'] = new DateTimeImmutable($data['asOf']);
-        return new SignatureDocumentDataQuery(...$data);
+        return new DocumentDataQuery(...$data);
     }
 
     private static function references(array $values, bool $restore): array
@@ -134,7 +134,7 @@ final class PlatformCallbackWire
     }
 
     /** Signature values are only for the authenticated protected-data transport. Never log this payload. */
-    public static function result(ProcessWorkActionResult|ProcessUserTaskSubmissionResult|ResolvedApprovalLine|SignatureDocumentDataResult|SignatureBulkBindingPreviewResult|SignatureBulkBindingReauthorizationResult|array $result): array
+    public static function result(ProcessWorkActionResult|ProcessUserTaskSubmissionResult|ResolvedApprovalLine|DocumentDataResult|SignatureBulkBindingPreviewResult|SignatureBulkBindingReauthorizationResult|array $result): array
     {
         if ($result instanceof SignatureBulkBindingPreviewResult) return ['result' => $result->toArray(), 'protected_plan' => $result->plan?->protectedPayload()];
         if ($result instanceof SignatureBulkBindingReauthorizationResult) return $result->toArray();
@@ -158,7 +158,7 @@ final class PlatformCallbackWire
             'diagnostics' => array_map(static fn ($diagnostic) => $diagnostic->toArray(), $result->diagnostics())];
     }
 
-    public static function restoreResult(string $method, array $data): ProcessWorkActionResult|ProcessUserTaskSubmissionResult|ResolvedApprovalLine|SignatureDocumentDataResult|SignatureBulkBindingPreviewResult|SignatureBulkBindingReauthorizationResult|array
+    public static function restoreResult(string $method, array $data): ProcessWorkActionResult|ProcessUserTaskSubmissionResult|ResolvedApprovalLine|DocumentDataResult|SignatureBulkBindingPreviewResult|SignatureBulkBindingReauthorizationResult|array
     {
         if ($method === 'approval.subject') {
             if (array_keys($data) !== ['actor_key'] || ($data['actor_key'] !== null && (! is_int($data['actor_key']) || $data['actor_key'] <= 0))) {
@@ -179,10 +179,10 @@ final class PlatformCallbackWire
         if ($method === 'signature.bulk.preview') return SignatureBulkBindingPreviewResult::fromArray($data['result'], $data['protected_plan']);
         if (in_array($method, ['signature.bulk.reauthorize', 'signature.bulk.lifecycle'], true)) return SignatureBulkBindingReauthorizationResult::fromArray($data);
         if (! in_array($method, ['signature.data', 'document.data'], true)) throw new InvalidArgumentException('Unsupported callback result.');
-        return new SignatureDocumentDataResult(SignatureDocumentDataStatus::from($data['status']),
-            array_map(static fn (array $c) => new SignatureDocumentDataCandidate(ResourceRef::fromArray($c['resource_ref']), $c['source_revision'], $c['content_hash'], $c['effective_at'] === null ? null : new DateTimeImmutable($c['effective_at'])), $data['candidates']),
-            array_map(static fn (array $i) => new SignatureDocumentDataResolvedItem(ResourceRef::fromArray($i['resource_ref']), $i['source_revision'], $i['content_hash'],
+        return new DocumentDataResult(DocumentDataStatus::from($data['status']),
+            array_map(static fn (array $c) => new DocumentDataCandidate(ResourceRef::fromArray($c['resource_ref']), $c['source_revision'], $c['content_hash'], $c['effective_at'] === null ? null : new DateTimeImmutable($c['effective_at'])), $data['candidates']),
+            array_map(static fn (array $i) => new DocumentDataResolvedItem(ResourceRef::fromArray($i['resource_ref']), $i['source_revision'], $i['content_hash'],
                 $i['effective_at'] === null ? null : new DateTimeImmutable($i['effective_at']), $i['values'], $i['display_values']), $data['items']),
-            array_map(static fn (array $d) => new SignatureDocumentDataDiagnostic(SignatureDocumentDataDiagnosticCode::from($d['code']), $d['retry_after_seconds']), $data['diagnostics']));
+            array_map(static fn (array $d) => new DocumentDataDiagnostic(DocumentDataDiagnosticCode::from($d['code']), $d['retry_after_seconds']), $data['diagnostics']));
     }
 }

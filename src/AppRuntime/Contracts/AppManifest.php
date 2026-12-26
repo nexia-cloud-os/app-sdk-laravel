@@ -19,9 +19,6 @@ interface AppManifest
     /** @return list<string> */
     public function agentComponents(): array;
 
-    /** @return list<class-string> */
-    public function tenantFilamentResources(): array;
-
     /** @return list<string> */
     public function tenantMigrationPaths(): array;
 }

@@ -10,5 +10,3 @@ enum DocumentDataCardinality: string
     case One = 'one';
     case Many = 'many';
 }
-
-class_alias(DocumentDataCardinality::class, \Nexia\Signature\SignatureDocumentDataCardinality::class);

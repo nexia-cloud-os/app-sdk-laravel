@@ -6,11 +6,13 @@ namespace Nexia\Laravel\Directory;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Nexia\Laravel\Directory\Internal\UsesDirectoryHost;
 use Nexia\Organization\Contracts\LegalEntity as LegalEntityContext;
-use Nexia\Organization\Contracts\OrganizationDirectory;
 
 final class LegalEntity extends DirectoryModel
 {
+    use UsesDirectoryHost;
+
     protected $table = 'public.nexia_directory_legal_entities';
 
     protected function casts(): array
@@ -28,13 +30,8 @@ final class LegalEntity extends DirectoryModel
         return $query->where($this->qualifyColumn('active'), true);
     }
 
-    public function hierarchyRevision(): ?int
-    {
-        return app(OrganizationDirectory::class)->legalEntityHierarchyRevisionByKey($this->getKey());
-    }
-
     public function context(): ?LegalEntityContext
     {
-        return app(OrganizationDirectory::class)->findLegalEntityByKey($this->getKey());
+        return (self::directoryHost()->organizations)()->findLegalEntityByKey($this->getKey());
     }
 }

@@ -3,29 +3,29 @@
 declare(strict_types=1);
 
 use Nexia\AppDescriptors\AppDescriptorSet;
-use Nexia\AppDescriptors\SignatureDocumentDataContractDescriptor;
-use Nexia\AppDescriptors\SignatureDocumentDataFieldDescriptor;
+use Nexia\AppDescriptors\DocumentDataContractDescriptor;
+use Nexia\AppDescriptors\DocumentDataFieldDescriptor;
 use Nexia\AppDescriptors\SignatureDocumentDataSourceDescriptor;
+use Nexia\DocumentData\Contracts\DocumentDataSourceProvider;
+use Nexia\DocumentData\DocumentDataCandidate;
+use Nexia\DocumentData\DocumentDataCardinality;
+use Nexia\DocumentData\DocumentDataDiagnostic;
+use Nexia\DocumentData\DocumentDataDiagnosticCode;
+use Nexia\DocumentData\DocumentDataFieldType;
+use Nexia\DocumentData\DocumentDataFormatter;
+use Nexia\DocumentData\DocumentDataLimits;
+use Nexia\DocumentData\DocumentDataLookupMode;
+use Nexia\DocumentData\DocumentDataPurpose;
+use Nexia\DocumentData\DocumentDataQuery;
+use Nexia\DocumentData\DocumentDataResolvedItem;
+use Nexia\DocumentData\DocumentDataResult;
+use Nexia\DocumentData\DocumentDataStatus;
 use Nexia\Identity\Contracts\Actor;
 use Nexia\Organization\Contracts\LegalEntity;
 use Nexia\ResourceReference\ResourceRef;
 use Nexia\Signature\AbstractResourceBackedSignatureDocumentDataSourceProvider;
-use Nexia\Signature\Contracts\SignatureDocumentDataSourceProvider;
 use Nexia\Signature\ResourceBackedSignatureDocumentData;
 use Nexia\Signature\SignatureDataClassification;
-use Nexia\Signature\SignatureDocumentDataCandidate;
-use Nexia\Signature\SignatureDocumentDataCardinality;
-use Nexia\Signature\SignatureDocumentDataDiagnostic;
-use Nexia\Signature\SignatureDocumentDataDiagnosticCode;
-use Nexia\Signature\SignatureDocumentDataFieldType;
-use Nexia\Signature\SignatureDocumentDataFormatter;
-use Nexia\Signature\SignatureDocumentDataLimits;
-use Nexia\Signature\SignatureDocumentDataLookupMode;
-use Nexia\Signature\SignatureDocumentDataPurpose;
-use Nexia\Signature\SignatureDocumentDataQuery;
-use Nexia\Signature\SignatureDocumentDataResolvedItem;
-use Nexia\Signature\SignatureDocumentDataResult;
-use Nexia\Signature\SignatureDocumentDataStatus;
 use Nexia\Tenancy\Contracts\TenantIdentity;
 
 require dirname(__DIR__).'/vendor/autoload.php';
@@ -44,12 +44,12 @@ function documentDataMustThrow(callable $callback, string $message): void
 
 function documentDataField(
     string $key,
-    SignatureDocumentDataFieldType $type = SignatureDocumentDataFieldType::String,
+    DocumentDataFieldType $type = DocumentDataFieldType::String,
     bool $required = true,
-    array $formatters = [SignatureDocumentDataFormatter::Plain],
+    array $formatters = [DocumentDataFormatter::Plain],
     array $schema = [],
-): SignatureDocumentDataFieldDescriptor {
-    return new SignatureDocumentDataFieldDescriptor(
+): DocumentDataFieldDescriptor {
+    return new DocumentDataFieldDescriptor(
         key: $key,
         type: $type,
         required: $required,
@@ -63,15 +63,15 @@ function documentDataField(
 $fullName = documentDataField('worker_full_name');
 $startDate = documentDataField(
     'start_date',
-    SignatureDocumentDataFieldType::Date,
-    formatters: [SignatureDocumentDataFormatter::DateIso, SignatureDocumentDataFormatter::DateLocal],
+    DocumentDataFieldType::Date,
+    formatters: [DocumentDataFormatter::DateIso, DocumentDataFormatter::DateLocal],
 );
 $salary = documentDataField(
     'annual_base_salary',
-    SignatureDocumentDataFieldType::Money,
-    formatters: [SignatureDocumentDataFormatter::MoneyWithCurrency],
+    DocumentDataFieldType::Money,
+    formatters: [DocumentDataFormatter::MoneyWithCurrency],
 );
-$contract = new SignatureDocumentDataContractDescriptor(
+$contract = new DocumentDataContractDescriptor(
     dataContractKey: 'sample-owner.employment_contract.compensation_terms',
     dataContractVersion: 1,
     fieldKeys: ['annual_base_salary'],
@@ -82,8 +82,8 @@ $descriptor = new SignatureDocumentDataSourceDescriptor(
     sourceVersion: 1,
     resourceKey: 'sample-owner.employment_contract',
     supportedSubjectResourceKeys: ['sample-owner.employment_contract'],
-    cardinality: SignatureDocumentDataCardinality::One,
-    lookupMode: SignatureDocumentDataLookupMode::DerivedRef,
+    cardinality: DocumentDataCardinality::One,
+    lookupMode: DocumentDataLookupMode::DerivedRef,
     providedDataContracts: [$contract],
     fields: [$fullName, $startDate, $salary],
     syntheticSample: [
@@ -109,8 +109,8 @@ $legacyDescriptor = new SignatureDocumentDataSourceDescriptor(
     sourceKey: 'sample-catalog.assigned_assets',
     sourceVersion: 1,
     supportedSubjectResourceKeys: ['sample-owner.employment_contract'],
-    cardinality: SignatureDocumentDataCardinality::One,
-    lookupMode: SignatureDocumentDataLookupMode::DerivedRef,
+    cardinality: DocumentDataCardinality::One,
+    lookupMode: DocumentDataLookupMode::DerivedRef,
     providedDataContracts: [],
     fields: [$fullName],
     syntheticSample: ['worker_full_name' => '홍길동'],
@@ -207,27 +207,27 @@ $worker = new ResourceRef(
 $nestedValueField = documentDataField('name');
 $fieldTypeCases = [
     [documentDataField('a_string'), 'value', 1],
-    [documentDataField('a_text', SignatureDocumentDataFieldType::Text), 'long value', false],
-    [documentDataField('a_date', SignatureDocumentDataFieldType::Date, formatters: [SignatureDocumentDataFormatter::DateIso]), '2026-09-01', '09/01/2026'],
-    [documentDataField('a_datetime', SignatureDocumentDataFieldType::DateTime, formatters: [SignatureDocumentDataFormatter::DateTimeLocal]), '2026-09-01T00:00:00+09:00', '2026-09-01'],
-    [documentDataField('a_boolean', SignatureDocumentDataFieldType::Boolean, formatters: [SignatureDocumentDataFormatter::BooleanYesNo]), true, 1],
-    [documentDataField('an_integer', SignatureDocumentDataFieldType::Integer, formatters: [SignatureDocumentDataFormatter::Integer]), 10, '10'],
-    [documentDataField('a_decimal', SignatureDocumentDataFieldType::Decimal, formatters: [SignatureDocumentDataFormatter::Decimal]), '10.25', '01.2'],
-    [documentDataField('money', SignatureDocumentDataFieldType::Money, formatters: [SignatureDocumentDataFormatter::MoneyWithCurrency]), ['amount' => '10.25', 'currency' => 'KRW'], ['amount' => 10]],
-    [documentDataField('a_ref', SignatureDocumentDataFieldType::ResourceRef, formatters: [SignatureDocumentDataFormatter::ResourceLabel]), $worker, ['app_key' => 'sample-owner']],
-    [documentDataField('an_object', SignatureDocumentDataFieldType::Object, formatters: [], schema: [$nestedValueField]), ['name' => 'value'], []],
-    [documentDataField('a_list', SignatureDocumentDataFieldType::List, formatters: [], schema: [$nestedValueField]), [['name' => 'value']], ['value']],
+    [documentDataField('a_text', DocumentDataFieldType::Text), 'long value', false],
+    [documentDataField('a_date', DocumentDataFieldType::Date, formatters: [DocumentDataFormatter::DateIso]), '2026-09-01', '09/01/2026'],
+    [documentDataField('a_datetime', DocumentDataFieldType::DateTime, formatters: [DocumentDataFormatter::DateTimeLocal]), '2026-09-01T00:00:00+09:00', '2026-09-01'],
+    [documentDataField('a_boolean', DocumentDataFieldType::Boolean, formatters: [DocumentDataFormatter::BooleanYesNo]), true, 1],
+    [documentDataField('an_integer', DocumentDataFieldType::Integer, formatters: [DocumentDataFormatter::Integer]), 10, '10'],
+    [documentDataField('a_decimal', DocumentDataFieldType::Decimal, formatters: [DocumentDataFormatter::Decimal]), '10.25', '01.2'],
+    [documentDataField('money', DocumentDataFieldType::Money, formatters: [DocumentDataFormatter::MoneyWithCurrency]), ['amount' => '10.25', 'currency' => 'KRW'], ['amount' => 10]],
+    [documentDataField('a_ref', DocumentDataFieldType::ResourceRef, formatters: [DocumentDataFormatter::ResourceLabel]), $worker, ['app_key' => 'sample-owner']],
+    [documentDataField('an_object', DocumentDataFieldType::Object, formatters: [], schema: [$nestedValueField]), ['name' => 'value'], []],
+    [documentDataField('a_list', DocumentDataFieldType::List, formatters: [], schema: [$nestedValueField]), [['name' => 'value']], ['value']],
 ];
 foreach ($fieldTypeCases as [$fieldTypeCase, $acceptedValue, $rejectedValue]) {
     if (! $fieldTypeCase->accepts($acceptedValue) || $fieldTypeCase->accepts($rejectedValue)) {
         throw new RuntimeException("Signature document data field type [{$fieldTypeCase->type->value}] validation drifted.");
     }
 }
-$query = new SignatureDocumentDataQuery(
+$query = new DocumentDataQuery(
     tenant: $tenant,
     legalEntity: $legalEntity,
     actor: $actor,
-    purpose: SignatureDocumentDataPurpose::SignatureRequestPreparation,
+    purpose: DocumentDataPurpose::SignatureRequestPreparation,
     appKey: 'sample-owner',
     sourceKey: 'sample-owner.worker_employment',
     sourceVersion: 1,
@@ -237,7 +237,7 @@ $query = new SignatureDocumentDataQuery(
     asOf: new DateTimeImmutable('2026-09-01T00:00:00+09:00'),
     requestedFieldKeys: ['worker_full_name', 'start_date', 'annual_base_salary'],
 );
-$resolvedItem = new SignatureDocumentDataResolvedItem(
+$resolvedItem = new DocumentDataResolvedItem(
     resourceRef: $worker,
     sourceRevision: 'worker-profile-7',
     contentHash: str_repeat('a', 64),
@@ -249,13 +249,13 @@ $resolvedItem = new SignatureDocumentDataResolvedItem(
     ],
     displayValues: ['annual_base_salary' => 'KRW 60,000,000'],
 );
-$resolved = new SignatureDocumentDataResult(
-    status: SignatureDocumentDataStatus::Resolved,
+$resolved = new DocumentDataResult(
+    status: DocumentDataStatus::Resolved,
     resolvedItems: [$resolvedItem],
 );
-$provider = new class($resolved) implements SignatureDocumentDataSourceProvider
+$provider = new class($resolved) implements DocumentDataSourceProvider
 {
-    public function __construct(private SignatureDocumentDataResult $result) {}
+    public function __construct(private DocumentDataResult $result) {}
 
     public function appKey(): string
     {
@@ -272,7 +272,7 @@ $provider = new class($resolved) implements SignatureDocumentDataSourceProvider
         return 1;
     }
 
-    public function resolve(SignatureDocumentDataQuery $query): SignatureDocumentDataResult
+    public function resolve(DocumentDataQuery $query): DocumentDataResult
     {
         return $this->result;
     }
@@ -284,18 +284,18 @@ if ($provider->resolve($query) !== $resolved
     throw new RuntimeException('Provider results must expose protected values only through the explicit accessor.');
 }
 
-$candidate = new SignatureDocumentDataCandidate(
+$candidate = new DocumentDataCandidate(
     resourceRef: $worker,
     sourceRevision: 'worker-profile-7',
     contentHash: null,
 );
-$selection = new SignatureDocumentDataResult(
-    status: SignatureDocumentDataStatus::SelectionRequired,
+$selection = new DocumentDataResult(
+    status: DocumentDataStatus::SelectionRequired,
     candidates: [$candidate],
 );
-$unavailable = new SignatureDocumentDataResult(
-    status: SignatureDocumentDataStatus::Unavailable,
-    diagnostics: [new SignatureDocumentDataDiagnostic(SignatureDocumentDataDiagnosticCode::Timeout, 30)],
+$unavailable = new DocumentDataResult(
+    status: DocumentDataStatus::Unavailable,
+    diagnostics: [new DocumentDataDiagnostic(DocumentDataDiagnosticCode::Timeout, 30)],
 );
 if ($selection->candidates()[0]->toArray()['resource_ref']['resource_id'] !== 'worker-1'
     || $unavailable->diagnostics()[0]->toArray() !== ['code' => 'timeout', 'retry_after_seconds' => 30]) {
@@ -303,11 +303,11 @@ if ($selection->candidates()[0]->toArray()['resource_ref']['resource_id'] !== 'w
 }
 
 documentDataMustThrow(
-    static fn () => new SignatureDocumentDataQuery(
+    static fn () => new DocumentDataQuery(
         tenant: $tenant,
         legalEntity: $legalEntity,
         actor: $actor,
-        purpose: SignatureDocumentDataPurpose::SignatureRequestPreparation,
+        purpose: DocumentDataPurpose::SignatureRequestPreparation,
         appKey: 'sample-evaluation',
         sourceKey: 'sample-owner.worker_employment',
         sourceVersion: 1,
@@ -320,27 +320,27 @@ documentDataMustThrow(
     'Query source app and key ownership must match.',
 );
 documentDataMustThrow(
-    static fn () => new SignatureDocumentDataCandidate($worker, null, null),
+    static fn () => new DocumentDataCandidate($worker, null, null),
     'Candidates must carry exact source revision or content hash provenance.',
 );
 documentDataMustThrow(
-    static fn () => new SignatureDocumentDataResult(SignatureDocumentDataStatus::Resolved),
+    static fn () => new DocumentDataResult(DocumentDataStatus::Resolved),
     'Resolved status must carry at least one resolved item.',
 );
 documentDataMustThrow(
-    static fn () => new SignatureDocumentDataResult(SignatureDocumentDataStatus::Missing, candidates: [$candidate]),
+    static fn () => new DocumentDataResult(DocumentDataStatus::Missing, candidates: [$candidate]),
     'Non-resolved statuses must not expose candidates or protected values.',
 );
 documentDataMustThrow(
     static fn () => documentDataField(
         'wrong_formatter',
-        SignatureDocumentDataFieldType::Date,
-        formatters: [SignatureDocumentDataFormatter::MoneyWithCurrency],
+        DocumentDataFieldType::Date,
+        formatters: [DocumentDataFormatter::MoneyWithCurrency],
     ),
     'Field descriptors must reject formatter and type mismatches.',
 );
 documentDataMustThrow(
-    static fn () => SignatureDocumentDataFieldDescriptor::fromArray([
+    static fn () => DocumentDataFieldDescriptor::fromArray([
         'key' => 'missing_label',
         'type' => 'string',
         'required' => true,
@@ -350,7 +350,7 @@ documentDataMustThrow(
     'Field descriptors must require an explicit label key.',
 );
 documentDataMustThrow(
-    static fn () => new SignatureDocumentDataContractDescriptor(
+    static fn () => new DocumentDataContractDescriptor(
         'sample-owner.employment_contract.compensation_terms',
         1,
         [],
@@ -364,9 +364,9 @@ documentDataMustThrow(
         sourceVersion: 1,
         resourceKey: 'sample-owner.employment_contract',
         supportedSubjectResourceKeys: ['sample-owner.employment_contract'],
-        cardinality: SignatureDocumentDataCardinality::One,
-        lookupMode: SignatureDocumentDataLookupMode::DerivedRef,
-        providedDataContracts: [new SignatureDocumentDataContractDescriptor(
+        cardinality: DocumentDataCardinality::One,
+        lookupMode: DocumentDataLookupMode::DerivedRef,
+        providedDataContracts: [new DocumentDataContractDescriptor(
             'sample-owner.employment_contract.compensation_terms',
             1,
             ['undeclared'],
@@ -382,8 +382,8 @@ documentDataMustThrow(
 
 $dateTimeField = documentDataField(
     'effective_at',
-    SignatureDocumentDataFieldType::DateTime,
-    formatters: [SignatureDocumentDataFormatter::DateTimeLocal],
+    DocumentDataFieldType::DateTime,
+    formatters: [DocumentDataFormatter::DateTimeLocal],
 );
 if (! $dateTimeField->accepts('2026-02-28T23:59:59.123+09:00')
     || $dateTimeField->accepts('2026-02-30T23:59:59+09:00')
@@ -394,20 +394,20 @@ if (! $dateTimeField->accepts('2026-02-28T23:59:59.123+09:00')
 $leaf = documentDataField('leaf');
 $depthThree = documentDataField(
     'level_two',
-    SignatureDocumentDataFieldType::Object,
+    DocumentDataFieldType::Object,
     formatters: [],
     schema: [$leaf],
 );
 $depthTwo = documentDataField(
     'level_one',
-    SignatureDocumentDataFieldType::Object,
+    DocumentDataFieldType::Object,
     formatters: [],
     schema: [$depthThree],
 );
 documentDataMustThrow(
     static fn () => documentDataField(
         'too_deep',
-        SignatureDocumentDataFieldType::Object,
+        DocumentDataFieldType::Object,
         formatters: [],
         schema: [$depthTwo],
     ),
@@ -415,13 +415,13 @@ documentDataMustThrow(
 );
 
 $wideSchema = [];
-for ($index = 0; $index <= SignatureDocumentDataLimits::MAX_TOP_LEVEL_FIELDS; $index++) {
+for ($index = 0; $index <= DocumentDataLimits::MAX_TOP_LEVEL_FIELDS; $index++) {
     $wideSchema[] = documentDataField('field_'.$index, required: false);
 }
 documentDataMustThrow(
     static fn () => documentDataField(
         'too_wide',
-        SignatureDocumentDataFieldType::Object,
+        DocumentDataFieldType::Object,
         formatters: [],
         schema: $wideSchema,
     ),
@@ -436,7 +436,7 @@ for ($group = 0; $group < 5; $group++) {
     }
     $recursiveFields[] = documentDataField(
         'group_'.$group,
-        SignatureDocumentDataFieldType::Object,
+        DocumentDataFieldType::Object,
         required: false,
         formatters: [],
         schema: $children,
@@ -449,8 +449,8 @@ documentDataMustThrow(
         sourceVersion: 1,
         resourceKey: 'sample-owner.employment_contract',
         supportedSubjectResourceKeys: ['sample-owner.employment_contract'],
-        cardinality: SignatureDocumentDataCardinality::One,
-        lookupMode: SignatureDocumentDataLookupMode::DerivedRef,
+        cardinality: DocumentDataCardinality::One,
+        lookupMode: DocumentDataLookupMode::DerivedRef,
         providedDataContracts: [],
         fields: $recursiveFields,
         syntheticSample: [],
@@ -469,8 +469,8 @@ documentDataMustThrow(
         sourceVersion: 1,
         resourceKey: 'sample-catalog.asset_assignment',
         supportedSubjectResourceKeys: ['sample-owner.employment_contract'],
-        cardinality: SignatureDocumentDataCardinality::Many,
-        lookupMode: SignatureDocumentDataLookupMode::DerivedRef,
+        cardinality: DocumentDataCardinality::Many,
+        lookupMode: DocumentDataLookupMode::DerivedRef,
         providedDataContracts: [],
         fields: [$optionalSort],
         syntheticSample: [],
@@ -489,8 +489,8 @@ documentDataMustThrow(
         sourceVersion: 1,
         resourceKey: 'sample-evaluation.compensation_change',
         supportedSubjectResourceKeys: ['sample-owner.employment_contract'],
-        cardinality: SignatureDocumentDataCardinality::One,
-        lookupMode: SignatureDocumentDataLookupMode::ExplicitSourceRef,
+        cardinality: DocumentDataCardinality::One,
+        lookupMode: DocumentDataLookupMode::ExplicitSourceRef,
         providedDataContracts: [],
         fields: [$fullName],
         syntheticSample: ['worker_full_name' => '홍길동'],
@@ -504,14 +504,14 @@ $largeValues = [];
 for ($index = 0; $index < 5; $index++) {
     $largeValues['text_'.$index] = str_repeat('x', 15000);
 }
-$largeOne = new SignatureDocumentDataResolvedItem(
+$largeOne = new DocumentDataResolvedItem(
     new ResourceRef('sample-owner', 'sample-owner.worker', 'large-1', 'Large 1'),
     'revision-1',
     null,
     null,
     $largeValues,
 );
-$largeTwo = new SignatureDocumentDataResolvedItem(
+$largeTwo = new DocumentDataResolvedItem(
     new ResourceRef('sample-owner', 'sample-owner.worker', 'large-2', 'Large 2'),
     'revision-2',
     null,
@@ -519,40 +519,40 @@ $largeTwo = new SignatureDocumentDataResolvedItem(
     $largeValues,
 );
 documentDataMustThrow(
-    static fn () => new SignatureDocumentDataResult(
-        SignatureDocumentDataStatus::Resolved,
+    static fn () => new DocumentDataResult(
+        DocumentDataStatus::Resolved,
         resolvedItems: [$largeOne, $largeTwo],
     ),
     'The complete provider result must fit the 128 KiB source boundary.',
 );
 
-$resourceBackedProvider = new class(appKey: 'sample-owner', sourceKey: 'sample-owner.worker_employment', sourceVersion: 1, cardinality: SignatureDocumentDataCardinality::One, declaredProtectedFieldKeys: ['worker_full_name'], maximumResultCount: 1) extends AbstractResourceBackedSignatureDocumentDataSourceProvider
+$resourceBackedProvider = new class(appKey: 'sample-owner', sourceKey: 'sample-owner.worker_employment', sourceVersion: 1, cardinality: DocumentDataCardinality::One, declaredProtectedFieldKeys: ['worker_full_name'], maximumResultCount: 1) extends AbstractResourceBackedSignatureDocumentDataSourceProvider
 {
     /** @var list<string> */
     public array $checks = [];
 
-    protected function assertActorAuthorized(SignatureDocumentDataQuery $query): void
+    protected function assertActorAuthorized(DocumentDataQuery $query): void
     {
         $this->checks[] = 'actor';
     }
 
-    protected function assertTenantAndLegalEntityScope(SignatureDocumentDataQuery $query): void
+    protected function assertTenantAndLegalEntityScope(DocumentDataQuery $query): void
     {
         $this->checks[] = 'scope';
     }
 
-    protected function assertSubjectRelationship(SignatureDocumentDataQuery $query): void
+    protected function assertSubjectRelationship(DocumentDataQuery $query): void
     {
         $this->checks[] = 'subject';
     }
 
-    protected function assertAsOfAndState(SignatureDocumentDataQuery $query): void
+    protected function assertAsOfAndState(DocumentDataQuery $query): void
     {
         $this->checks[] = 'as_of';
     }
 
     protected function resolveBoundedResources(
-        SignatureDocumentDataQuery $query,
+        DocumentDataQuery $query,
         int $maximumResultCount,
     ): array {
         $this->checks[] = 'lookup:'.$maximumResultCount;
@@ -566,11 +566,11 @@ $resourceBackedProvider = new class(appKey: 'sample-owner', sourceKey: 'sample-o
         )];
     }
 };
-$resourceBackedQuery = new SignatureDocumentDataQuery(
+$resourceBackedQuery = new DocumentDataQuery(
     tenant: $tenant,
     legalEntity: $legalEntity,
     actor: $actor,
-    purpose: SignatureDocumentDataPurpose::SignatureRequestPreparation,
+    purpose: DocumentDataPurpose::SignatureRequestPreparation,
     appKey: 'sample-owner',
     sourceKey: 'sample-owner.worker_employment',
     sourceVersion: 1,
@@ -588,17 +588,17 @@ if ($resourceBackedProvider->checks !== ['actor', 'scope', 'subject', 'as_of', '
 }
 
 documentDataMustThrow(
-    static fn () => new class(appKey: 'sample-owner', sourceKey: 'sample-owner.worker_employment', sourceVersion: 1, cardinality: SignatureDocumentDataCardinality::Many, declaredProtectedFieldKeys: ['worker_full_name'], maximumResultCount: SignatureDocumentDataLimits::MAX_LIST_ITEMS + 1) extends AbstractResourceBackedSignatureDocumentDataSourceProvider
+    static fn () => new class(appKey: 'sample-owner', sourceKey: 'sample-owner.worker_employment', sourceVersion: 1, cardinality: DocumentDataCardinality::Many, declaredProtectedFieldKeys: ['worker_full_name'], maximumResultCount: DocumentDataLimits::MAX_LIST_ITEMS + 1) extends AbstractResourceBackedSignatureDocumentDataSourceProvider
     {
-        protected function assertActorAuthorized(SignatureDocumentDataQuery $query): void {}
+        protected function assertActorAuthorized(DocumentDataQuery $query): void {}
 
-        protected function assertTenantAndLegalEntityScope(SignatureDocumentDataQuery $query): void {}
+        protected function assertTenantAndLegalEntityScope(DocumentDataQuery $query): void {}
 
-        protected function assertSubjectRelationship(SignatureDocumentDataQuery $query): void {}
+        protected function assertSubjectRelationship(DocumentDataQuery $query): void {}
 
-        protected function assertAsOfAndState(SignatureDocumentDataQuery $query): void {}
+        protected function assertAsOfAndState(DocumentDataQuery $query): void {}
 
-        protected function resolveBoundedResources(SignatureDocumentDataQuery $query, int $maximumResultCount): array
+        protected function resolveBoundedResources(DocumentDataQuery $query, int $maximumResultCount): array
         {
             return [];
         }
@@ -606,11 +606,11 @@ documentDataMustThrow(
     'The resource-backed helper must reject an unbounded result limit.',
 );
 
-$wrongSelection = new SignatureDocumentDataQuery(
+$wrongSelection = new DocumentDataQuery(
     tenant: $tenant,
     legalEntity: $legalEntity,
     actor: $actor,
-    purpose: SignatureDocumentDataPurpose::SignatureRequestPreparation,
+    purpose: DocumentDataPurpose::SignatureRequestPreparation,
     appKey: 'sample-owner',
     sourceKey: 'sample-owner.worker_employment',
     sourceVersion: 1,
@@ -633,8 +633,8 @@ fwrite(STDOUT, "Signature document data source contracts passed.\n");
 $sharedFields = array_map(static fn ($index) => documentDataField('field_'.$index, required: false), range(0, 74));
 $shared = new \Nexia\AppDescriptors\DocumentDataSourceDescriptor(
     appKey: 'sample-owner', sourceKey: 'sample-owner.shared_facts', sourceVersion: 1,
-    supportedSubjectResourceKeys: ['sample-owner.worker'], cardinality: SignatureDocumentDataCardinality::One,
-    lookupMode: SignatureDocumentDataLookupMode::DirectSubject, providedDataContracts: [], fields: $sharedFields,
+    supportedSubjectResourceKeys: ['sample-owner.worker'], cardinality: DocumentDataCardinality::One,
+    lookupMode: DocumentDataLookupMode::DirectSubject, providedDataContracts: [], fields: $sharedFields,
     syntheticSample: [], labelKey: 'sample-owner.facts', descriptionKey: 'sample-owner.facts_help',
     purposes: ['document_preparation'],
 );
@@ -650,35 +650,20 @@ documentDataMustThrow(static fn () => \Nexia\AppDescriptors\DocumentDataSourceDe
 ]), 'Unknown purposes must not widen source access.');
 documentDataMustThrow(static fn () => \Nexia\AppDescriptors\PlatformDescriptorWire::decode($sharedWire, 'another-owner'),
     'Shared descriptors must retain owner checks.');
-documentDataMustThrow(static fn () => new SignatureDocumentDataResolvedItem($subject, null, hash('sha256', 'wide'), null,
+documentDataMustThrow(static fn () => new DocumentDataResolvedItem($subject, null, hash('sha256', 'wide'), null,
     array_fill_keys(array_column($sharedFields, 'key'), null)), 'Wide metadata must not widen protected result bounds.');
-// Shared callers can use the same provider and immutable values in either load order.
-foreach (['Candidate', 'Cardinality', 'FieldType', 'Formatter', 'Limits', 'LookupMode', 'Purpose', 'Query', 'Status'] as $name) {
-    $sharedName = 'Nexia\\DocumentData\\DocumentData'.$name;
-    $signatureName = 'Nexia\\Signature\\SignatureDocumentData'.$name;
-    if ((new ReflectionClass($sharedName))->getName() !== $sharedName
-        || (new ReflectionClass($signatureName))->getName() !== $sharedName) {
-        throw new RuntimeException("Unexpected document type identity: $name");
-    }
-}
-if ((new ReflectionClass(SignatureDocumentDataFieldDescriptor::class))->getName() !== \Nexia\AppDescriptors\DocumentDataFieldDescriptor::class
-    || ! $provider instanceof \Nexia\DocumentData\Contracts\DocumentDataSourceProvider
-    || ! $query instanceof \Nexia\DocumentData\DocumentDataQuery
-    || $provider->resolve($query) !== $resolved) {
+if (! $provider instanceof DocumentDataSourceProvider || $provider->resolve($query) !== $resolved) {
     throw new RuntimeException('Signature and document callers must share the same provider.');
 }
 
-// Reproduce the 0.x class name in both the object header and private property keys.
+// Preserve the private keys used by persisted 1.x results. Older object headers
+// require the originating SDK and must be converted before entering this process.
 $storedResult = serialize($resolved);
 foreach (['Result', 'ResolvedItem'] as $name) {
-    $current = 'Nexia\\DocumentData\\DocumentData'.$name;
     $old = 'Nexia\\Signature\\SignatureDocumentData'.$name;
-    assert((new ReflectionClass($old))->getName() === $current);
-    $storedResult = str_replace('O:'.strlen($current).':"'.$current.'"', 'O:'.strlen($old).':"'.$old.'"', $storedResult);
     assert(str_contains($storedResult, "\0".$old."\0"));
-    assert(! str_contains($storedResult, "\0".$current."\0"));
+    assert(! str_contains($storedResult, 'O:'.strlen($old).':"'.$old.'"'));
 }
-assert(unserialize($storedResult) == $resolved);
 [$read, $choice, $failure] = unserialize(serialize([$resolved, $selection, $unavailable]));
 if ($read->resolvedItems()[0]->protectedValues() !== $resolvedItem->protectedValues()
     || $read->resolvedItems()[0]->displayValues() !== $resolvedItem->displayValues()
@@ -687,7 +672,7 @@ if ($read->resolvedItems()[0]->protectedValues() !== $resolvedItem->protectedVal
     throw new RuntimeException('Stored document results must retain protected values and status details.');
 }
 
-$beforeReview = new SignatureDocumentDataFieldDescriptor('note', SignatureDocumentDataFieldType::String, true,
+$beforeReview = new DocumentDataFieldDescriptor('note', DocumentDataFieldType::String, true,
     \Nexia\Signature\SignatureDataClassification::Internal, [], 'sample-owner.note');
 $stored = serialize($beforeReview);
 $oldShape = str_replace([':8:{', 's:17:"showInBatchReview";b:0;'], [':7:{', ''], $stored);
@@ -695,7 +680,7 @@ $restored = unserialize($oldShape);
 if ($oldShape === $stored || $restored->showInBatchReview || $restored->toArray() !== $beforeReview->toArray()) {
     throw new RuntimeException('Older fields must remain excluded from batch review.');
 }
-$optedIn = SignatureDocumentDataFieldDescriptor::fromArray([...$beforeReview->toArray(), 'show_in_batch_review' => true]);
+$optedIn = DocumentDataFieldDescriptor::fromArray([...$beforeReview->toArray(), 'show_in_batch_review' => true]);
 if (! unserialize(serialize($optedIn))->showInBatchReview) {
     throw new RuntimeException('Stored batch review permission was lost.');
 }
@@ -703,9 +688,3 @@ if (! unserialize(serialize($optedIn))->showInBatchReview) {
 assert(! is_subclass_of(\Nexia\AppDescriptors\DocumentDataSourceDescriptor::class, SignatureDocumentDataSourceDescriptor::class));
 assert(unserialize(serialize($resolved)) == $resolved);
 assert(\Nexia\AppDescriptors\PlatformDescriptorWire::encode($shared)['type'] === 'document_data');
-foreach (json_decode(file_get_contents(dirname(__DIR__).'/composer.json'), true)['autoload']['files'] as $owner) {
-    $source = file_get_contents(dirname(__DIR__).'/'.$owner);
-    if (preg_match('/class_alias\(\w+::class, (.+)::class\);/', $source, $names)) {
-        assert(class_exists($names[1]) || interface_exists($names[1]));
-    }
-}

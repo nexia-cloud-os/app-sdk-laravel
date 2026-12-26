@@ -41,7 +41,7 @@ final readonly class BusinessDocumentTypeDescriptor implements AppDescriptor
             throw new InvalidArgumentException('The default business document body is empty or too large.');
         }
         foreach ($fieldKeys as $field) {
-            if (! is_string($field) || ! SignatureDocumentDataFieldDescriptor::isCanonicalKey($field)) {
+            if (! is_string($field) || ! DocumentDataFieldDescriptor::isCanonicalKey($field)) {
                 throw new InvalidArgumentException('Business document fields must have canonical keys.');
             }
         }

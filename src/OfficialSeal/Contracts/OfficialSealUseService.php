@@ -6,6 +6,7 @@ namespace Nexia\OfficialSeal\Contracts;
 
 use Nexia\Identity\Contracts\Actor;
 use Nexia\OfficialSeal\OfficialSealAsset;
+use Nexia\OfficialSeal\OfficialSealSummary;
 
 interface OfficialSealUseService
 {
@@ -29,4 +30,7 @@ interface OfficialSealUseService
         Actor $actor,
         ?string $ipAddress = null,
     ): void;
+
+    /** @return list<OfficialSealSummary> */
+    public function activeForLegalEntity(int|string $legalEntityKey, ?string $asOf = null): array;
 }

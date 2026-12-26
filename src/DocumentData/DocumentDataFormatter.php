@@ -17,5 +17,3 @@ enum DocumentDataFormatter: string
     case MoneyWithCurrency = 'money_with_currency';
     case ResourceLabel = 'resource_label';
 }
-
-class_alias(DocumentDataFormatter::class, \Nexia\Signature\SignatureDocumentDataFormatter::class);

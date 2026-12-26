@@ -44,5 +44,3 @@ final readonly class DocumentDataCandidate
         }
     }
 }
-
-class_alias(DocumentDataCandidate::class, \Nexia\Signature\SignatureDocumentDataCandidate::class);

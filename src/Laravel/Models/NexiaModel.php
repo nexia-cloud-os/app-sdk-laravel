@@ -6,10 +6,10 @@ namespace Nexia\Laravel\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Nexia\Laravel\Directory\Internal\UsesDirectoryHost;
+use Nexia\Laravel\Models\Concerns\UsesAppDatabaseConnection;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
-use Nexia\Laravel\Models\Concerns\UsesAppDatabaseConnection;
-use Nexia\Laravel\Models\Contracts\HostReferenceResolver;
 
 /**
  * Shared backend model base for Nexia Eloquent models.
@@ -31,6 +31,8 @@ use Nexia\Laravel\Models\Contracts\HostReferenceResolver;
  */
 abstract class NexiaModel extends Model implements HasMedia
 {
+    use UsesDirectoryHost;
+
     use UsesAppDatabaseConnection;
     use InteractsWithMedia {
         bootInteractsWithMedia as private bootLocalMedia;
@@ -61,14 +63,6 @@ abstract class NexiaModel extends Model implements HasMedia
         return $this->localMediaRelation();
     }
 
-    private static ?HostReferenceResolver $hostReferenceResolver = null;
-
-    /** Configure the host-owned scalar reference resolver in the Laravel adapter. */
-    public static function configureHostReferenceResolver(HostReferenceResolver $resolver): void
-    {
-        self::$hostReferenceResolver = $resolver;
-    }
-
     public function getAttribute($key)
     {
         if (! is_string($key) || method_exists($this, $key) || array_key_exists($key, $this->getAttributes())) {
@@ -84,19 +78,17 @@ abstract class NexiaModel extends Model implements HasMedia
             return parent::getAttribute($key);
         }
 
-        $resolver = self::$hostReferenceResolver;
-        if ($resolver === null) {
-            throw new \LogicException('Host reference resolver is not configured.');
+        $value = $this->getAttributes()[$foreignKey];
+        if ($value === null) {
+            return null;
         }
 
-        $reference = match ($kind) {
-            'actor' => $resolver->actorByKey($this->getAttributes()[$foreignKey]),
-            'party' => $resolver->partyByKey($this->getAttributes()[$foreignKey]),
-            'legal_entity' => $resolver->legalEntityByKey($this->getAttributes()[$foreignKey]),
-            'operating_unit' => $resolver->operatingUnitByKey($this->getAttributes()[$foreignKey]),
+        return match ($kind) {
+            'actor' => (self::directoryHost()->actors)()->findByKey($value, includeDeleted: true),
+            'party' => (self::directoryHost()->parties)()->findByKey($value),
+            'legal_entity' => (self::directoryHost()->organizations)()->findLegalEntityByKey($value),
+            'operating_unit' => (self::directoryHost()->organizations)()->findOperatingUnitByKey($value),
         };
-
-        return $reference;
     }
 
     /** @return array{bool, string, 'actor'|'party'|'legal_entity'|'operating_unit'} */

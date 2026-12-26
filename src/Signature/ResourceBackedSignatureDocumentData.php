@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nexia\Signature;
 
 use DateTimeImmutable;
+use Nexia\DocumentData\DocumentDataResolvedItem;
 use Nexia\ResourceReference\ResourceRef;
 
 /**
@@ -32,9 +33,9 @@ final readonly class ResourceBackedSignatureDocumentData
         return $this->protectedValues;
     }
 
-    public function toResolvedItem(): SignatureDocumentDataResolvedItem
+    public function toResolvedItem(): DocumentDataResolvedItem
     {
-        return new SignatureDocumentDataResolvedItem(
+        return new DocumentDataResolvedItem(
             resourceRef: $this->resourceRef,
             sourceRevision: $this->sourceRevision,
             contentHash: $this->contentHash,

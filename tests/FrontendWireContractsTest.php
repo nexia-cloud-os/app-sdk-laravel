@@ -2,15 +2,6 @@
 
 declare(strict_types=1);
 
-use Nexia\AppRuntime\AppAvailability;
-use Nexia\Events\HandoffResultState;
-use Nexia\ResourceReference\ReferenceStatus;
-use Nexia\Signature\SignatureDataClassification;
-use Nexia\Signature\SignatureDocumentDataFieldType;
-use Nexia\Signature\SignatureDocumentDataFormatter;
-use Nexia\Signature\SignatureDocumentDataLookupMode;
-use Nexia\Signature\SignatureDocumentDataStatus;
-
 require dirname(__DIR__).'/vendor/autoload.php';
 
 /** @return list<array{id: string, php_enum: class-string<UnitEnum>, values: list<string>}> */

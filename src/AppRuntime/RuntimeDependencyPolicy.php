@@ -49,11 +49,12 @@ final class RuntimeDependencyPolicy
                 try {
                     $compatible = $version !== null && Semver::satisfies($version, $constraint);
                     // A broad declaration cannot establish which SDK generation was exercised.
-                    if ($compatible && $name === 'nexia-cloud-os/sdk-laravel' && Semver::satisfies($version, '^1.0')) {
+                    if ($compatible && $name === 'nexia-cloud-os/sdk-laravel' && Semver::satisfies($version, '>=1.0')) {
                         $parser = new VersionParser;
+                        $major = (int) $parser->normalize($version);
                         $compatible = ! Intervals::haveIntersections(
                             $parser->parseConstraints($constraint),
-                            $parser->parseConstraints('<1.0 || >=2.0'),
+                            $parser->parseConstraints('<'.$major.'.0 || >='.($major + 1).'.0'),
                         );
                     }
                 } catch (\Throwable) {

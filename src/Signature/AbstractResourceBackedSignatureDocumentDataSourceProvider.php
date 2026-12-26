@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace Nexia\Signature;
 
 use InvalidArgumentException;
-use Nexia\AppDescriptors\SignatureDocumentDataFieldDescriptor;
+use Nexia\AppDescriptors\DocumentDataFieldDescriptor;
+use Nexia\DocumentData\Contracts\DocumentDataSourceProvider;
+use Nexia\DocumentData\DocumentDataCardinality;
+use Nexia\DocumentData\DocumentDataLimits;
+use Nexia\DocumentData\DocumentDataQuery;
+use Nexia\DocumentData\DocumentDataResolvedItem;
+use Nexia\DocumentData\DocumentDataResult;
+use Nexia\DocumentData\DocumentDataStatus;
 use Nexia\ResourceReference\ResourceRef;
-use Nexia\Signature\Contracts\SignatureDocumentDataSourceProvider;
 
 /**
  * @internal Existing providers only. Implement DocumentDataSourceProvider for new sources.
@@ -19,9 +25,9 @@ use Nexia\Signature\Contracts\SignatureDocumentDataSourceProvider;
  * builder. An App must explicitly perform every authorization, scope,
  * subject-relationship, and as-of/state check below before its bounded lookup.
  * Sources that need candidate selection or a non-resolved outcome should
- * implement SignatureDocumentDataSourceProvider directly.
+ * implement DocumentDataSourceProvider directly.
  */
-abstract class AbstractResourceBackedSignatureDocumentDataSourceProvider implements SignatureDocumentDataSourceProvider
+abstract class AbstractResourceBackedSignatureDocumentDataSourceProvider implements DocumentDataSourceProvider
 {
     /** @var array<string, true> */
     private array $declaredProtectedFieldKeys;
@@ -33,24 +39,24 @@ abstract class AbstractResourceBackedSignatureDocumentDataSourceProvider impleme
         private readonly string $appKey,
         private readonly string $sourceKey,
         private readonly int $sourceVersion,
-        private readonly SignatureDocumentDataCardinality $cardinality,
+        private readonly DocumentDataCardinality $cardinality,
         array $declaredProtectedFieldKeys,
         private readonly int $maximumResultCount,
     ) {
         if (! ResourceRef::hasCanonicalIdentity($appKey, $sourceKey) || $sourceVersion < 1) {
             throw new InvalidArgumentException('Resource-backed signature document data source identity is invalid.');
         }
-        if ($maximumResultCount < 1 || $maximumResultCount > SignatureDocumentDataLimits::MAX_LIST_ITEMS) {
+        if ($maximumResultCount < 1 || $maximumResultCount > DocumentDataLimits::MAX_LIST_ITEMS) {
             throw new InvalidArgumentException('Resource-backed signature document data source result limit is invalid.');
         }
-        if ($cardinality === SignatureDocumentDataCardinality::One && $maximumResultCount !== 1) {
+        if ($cardinality === DocumentDataCardinality::One && $maximumResultCount !== 1) {
             throw new InvalidArgumentException('Resource-backed signature document data source result limit must match its cardinality.');
         }
 
         $fields = [];
         foreach ($declaredProtectedFieldKeys as $fieldKey) {
             if (! is_string($fieldKey)
-                || ! SignatureDocumentDataFieldDescriptor::isCanonicalKey($fieldKey)
+                || ! DocumentDataFieldDescriptor::isCanonicalKey($fieldKey)
                 || isset($fields[$fieldKey])) {
                 throw new InvalidArgumentException('Resource-backed signature document data source protected fields must be unique canonical field keys.');
             }
@@ -78,7 +84,7 @@ abstract class AbstractResourceBackedSignatureDocumentDataSourceProvider impleme
         return $this->sourceVersion;
     }
 
-    final public function resolve(SignatureDocumentDataQuery $query): SignatureDocumentDataResult
+    final public function resolve(DocumentDataQuery $query): DocumentDataResult
     {
         if ($query->appKey !== $this->appKey
             || $query->sourceKey !== $this->sourceKey
@@ -115,23 +121,23 @@ abstract class AbstractResourceBackedSignatureDocumentDataSourceProvider impleme
 
         $this->assertCardinalityAndSelectedReferences($resolvedItems, $query);
 
-        return new SignatureDocumentDataResult(
-            status: SignatureDocumentDataStatus::Resolved,
+        return new DocumentDataResult(
+            status: DocumentDataStatus::Resolved,
             resolvedItems: $resolvedItems,
         );
     }
 
     /** The owning App must authorize query->actor for this specific lookup. */
-    abstract protected function assertActorAuthorized(SignatureDocumentDataQuery $query): void;
+    abstract protected function assertActorAuthorized(DocumentDataQuery $query): void;
 
     /** The owning App must validate query->tenant and query->legalEntity scope. */
-    abstract protected function assertTenantAndLegalEntityScope(SignatureDocumentDataQuery $query): void;
+    abstract protected function assertTenantAndLegalEntityScope(DocumentDataQuery $query): void;
 
     /** The owning App must validate the source resource's relationship to the subject. */
-    abstract protected function assertSubjectRelationship(SignatureDocumentDataQuery $query): void;
+    abstract protected function assertSubjectRelationship(DocumentDataQuery $query): void;
 
     /** The owning App must validate as-of semantics and any source state. */
-    abstract protected function assertAsOfAndState(SignatureDocumentDataQuery $query): void;
+    abstract protected function assertAsOfAndState(DocumentDataQuery $query): void;
 
     /**
      * Perform an explicit bounded App-owned lookup. Do not infer a latest or
@@ -141,13 +147,13 @@ abstract class AbstractResourceBackedSignatureDocumentDataSourceProvider impleme
      * @return non-empty-list<ResourceBackedSignatureDocumentData>
      */
     abstract protected function resolveBoundedResources(
-        SignatureDocumentDataQuery $query,
+        DocumentDataQuery $query,
         int $maximumResultCount,
     ): array;
 
     private function assertResourceValuesMatchQuery(
         ResourceBackedSignatureDocumentData $resource,
-        SignatureDocumentDataQuery $query,
+        DocumentDataQuery $query,
     ): void {
         $values = $resource->protectedValues();
         $requested = array_fill_keys($query->requestedFieldKeys, true);
@@ -156,10 +162,10 @@ abstract class AbstractResourceBackedSignatureDocumentDataSourceProvider impleme
         }
     }
 
-    /** @param list<SignatureDocumentDataResolvedItem> $resolvedItems */
-    private function assertCardinalityAndSelectedReferences(array $resolvedItems, SignatureDocumentDataQuery $query): void
+    /** @param list<DocumentDataResolvedItem> $resolvedItems */
+    private function assertCardinalityAndSelectedReferences(array $resolvedItems, DocumentDataQuery $query): void
     {
-        if ($this->cardinality === SignatureDocumentDataCardinality::One && count($resolvedItems) !== 1) {
+        if ($this->cardinality === DocumentDataCardinality::One && count($resolvedItems) !== 1) {
             throw new InvalidArgumentException('A one-cardinality resource-backed signature document data source must resolve exactly one resource.');
         }
         if ($query->selectedResourceRefs === []) {

@@ -2,4 +2,28 @@
 
 declare(strict_types=1);
 
-require_once __DIR__.'/../Signature/SignatureDocumentDataDiagnostic.php';
+namespace Nexia\DocumentData;
+
+use InvalidArgumentException;
+
+/** Value-free bounded diagnostic retained only for authorized host observability. */
+final readonly class DocumentDataDiagnostic
+{
+    public function __construct(
+        public DocumentDataDiagnosticCode $code,
+        public ?int $retryAfterSeconds = null,
+    ) {
+        if ($retryAfterSeconds !== null && ($retryAfterSeconds < 1 || $retryAfterSeconds > 3600)) {
+            throw new InvalidArgumentException('Signature document data diagnostic retry_after_seconds must be between 1 and 3600.');
+        }
+    }
+
+    /** @return array{code: string, retry_after_seconds: int|null} */
+    public function toArray(): array
+    {
+        return [
+            'code' => $this->code->value,
+            'retry_after_seconds' => $this->retryAfterSeconds,
+        ];
+    }
+}

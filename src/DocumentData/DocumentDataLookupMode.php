@@ -12,5 +12,3 @@ enum DocumentDataLookupMode: string
     case ExplicitSourceRef = 'explicit_source_ref';
     case OwnerScopedQuery = 'owner_scoped_query';
 }
-
-class_alias(DocumentDataLookupMode::class, \Nexia\Signature\SignatureDocumentDataLookupMode::class);

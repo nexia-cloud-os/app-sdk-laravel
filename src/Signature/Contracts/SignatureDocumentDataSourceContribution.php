@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nexia\Signature\Contracts;
 
 use Nexia\AppDescriptors\Contracts\AppDescriptorContribution;
+use Nexia\DocumentData\Contracts\DocumentDataSourceProvider;
 
 /**
  * One App contribution combines static source descriptors (through the normal
@@ -13,6 +14,6 @@ use Nexia\AppDescriptors\Contracts\AppDescriptorContribution;
  */
 interface SignatureDocumentDataSourceContribution extends AppDescriptorContribution
 {
-    /** @return list<SignatureDocumentDataSourceProvider> */
+    /** @return list<DocumentDataSourceProvider> */
     public function signatureDocumentDataSourceProviders(): array;
 }

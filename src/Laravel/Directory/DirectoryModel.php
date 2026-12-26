@@ -12,4 +12,9 @@ abstract class DirectoryModel extends Model
     protected $primaryKey = 'key';
 
     public $timestamps = false;
+
+    protected function newBaseQueryBuilder(): DirectoryQueryBuilder
+    {
+        return new DirectoryQueryBuilder($this->getConnection());
+    }
 }

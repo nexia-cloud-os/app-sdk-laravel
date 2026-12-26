@@ -949,12 +949,31 @@ assert($callback401Results['data'][0]['error'] === ['code' => 'UPSTREAM_AUTHENTI
 $translator = new \Illuminate\Translation\Translator(new \Illuminate\Translation\ArrayLoader, 'en');
 $validator = new \Illuminate\Validation\Validator($translator, [], []);
 $frameworkFailures = [
+    [(new \Illuminate\Auth\Access\AuthorizationException('private-fixture'))->withStatus(401), ['code' => 'UNAUTHENTICATED', 'httpStatus' => 401]],
+    [(new \Illuminate\Auth\Access\AuthorizationException('private-fixture'))->withStatus(429), ['code' => 'RATE_LIMITED', 'httpStatus' => 429]],
+    [new RuntimeException('private-fixture'), ['code' => 'QUERY_FAILED', 'httpStatus' => null]],
+    [new class extends RuntimeException {
+        public string $failureCode = 'private-fixture';
+        public int $upstreamStatus = 600;
+    }, ['code' => 'QUERY_FAILED', 'httpStatus' => null]],
     [new \Illuminate\Validation\ValidationException($validator), ['code' => 'INVALID_QUERY', 'httpStatus' => 422]],
     [new \Illuminate\Auth\Access\AuthorizationException('private-fixture'), ['code' => 'FORBIDDEN', 'httpStatus' => 403]],
     [(new \Illuminate\Auth\Access\AuthorizationException('private-fixture'))->asNotFound(), ['code' => 'NOT_FOUND', 'httpStatus' => 404]],
     [(new \Illuminate\Database\Eloquent\ModelNotFoundException)->setModel('PrivateFixture', ['private-fixture']), ['code' => 'NOT_FOUND', 'httpStatus' => 404]],
     [new \Illuminate\Auth\AuthenticationException('private-fixture'), ['code' => 'UNAUTHENTICATED', 'httpStatus' => 401]],
 ];
+foreach ([403 => ['FORBIDDEN', 403], 401 => ['UPSTREAM_AUTHENTICATION_FAILED', 502],
+    504 => ['TIMEOUT', 504], 413 => ['TOO_LARGE', 413]] as $upstream => [$code, $status]) {
+    $error = new class($upstream) extends RuntimeException {
+        public string $failureCode = 'RUNTIME_RESOURCE_READ_REJECTED';
+
+        public function __construct(public readonly int $upstreamStatus)
+        {
+            parent::__construct('private-fixture');
+        }
+    };
+    $frameworkFailures[] = [$error, ['code' => $code, 'httpStatus' => $status]];
+}
 foreach ($frameworkFailures as [$frameworkError, $expectedFailure]) {
     $frameworkClient = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => throw $frameworkError);
     $failure = $frameworkClient->query('sample-owner.worker', $resolutionContext)->where('id', 'one')->get();

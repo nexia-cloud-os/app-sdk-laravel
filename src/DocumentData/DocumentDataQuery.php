@@ -89,5 +89,3 @@ final readonly class DocumentDataQuery
         }
     }
 }
-
-class_alias(DocumentDataQuery::class, \Nexia\Signature\SignatureDocumentDataQuery::class);

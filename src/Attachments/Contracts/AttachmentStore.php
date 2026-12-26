@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nexia\Attachments\Contracts;
 
+use Nexia\Attachments\AttachmentSummary;
 use Nexia\Attachments\AttachmentTarget;
 use Nexia\Attachments\GeneratedFile;
 use Nexia\Attachments\StoredAttachment;
@@ -36,4 +37,7 @@ interface AttachmentStore
     public function fileForAttachment(string $attachmentPublicId): ?StoredFile;
 
     public function downloadHrefIfAuthorized(string $attachmentPublicId, Actor $actor): ?string;
+
+    /** @param list<AttachmentTarget> $targets @return list<AttachmentSummary> */
+    public function listForTargets(array $targets, Actor $actor, int $limit = 250): array;
 }

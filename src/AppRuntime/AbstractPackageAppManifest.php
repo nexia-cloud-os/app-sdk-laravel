@@ -57,11 +57,6 @@ abstract class AbstractPackageAppManifest implements TenantInstallableAppManifes
         return [];
     }
 
-    public function tenantFilamentResources(): array
-    {
-        return [];
-    }
-
     public function tenantMigrationPaths(): array
     {
         return [];
