@@ -255,3 +255,11 @@ foreach ([[$lists[0], $lists[0]], [[...$lists[0], 'method' => 'POST']],
 $attribute = new ReflectionClass(\Nexia\AppRuntime\BatchableRead::class);
 assert($attribute->getAttributes(Attribute::class)[0]->newInstance()->flags === Attribute::TARGET_METHOD);
 assert($attribute->newInstance() instanceof \Nexia\AppRuntime\BatchableRead);
+
+$archive = new \Nexia\AppRuntime\ArchivedSeedVersion(4);
+$data = ['seeders' => ['Example'], 'sources' => ['src/Example.php' => 'original']];
+$entry = $archive->inventory(1, json_encode($data));
+assert($entry['replaced_by'] === 4 && $entry['files']['src/Example.php'] === hash('sha256', 'original'));
+foreach ([[4, $data], [1, []], [1, ['sources' => ['../X.php' => 'x']] + $data], [1, ['seeders' => []] + $data]] as [$version, $input]) {
+    $rejects(fn () => $archive->inventory($version, json_encode($input)));
+}

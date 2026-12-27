@@ -814,3 +814,12 @@ Use `Nexia\Testing\BatchedReferenceQueryFixture` to assert paired searches
 with `batchMatches` or grouped ID reads with `groupedRecords`. Return grouped
 results under the SDK's original group keys. Searches with different actors
 or legal entities still run separately.
+
+### Archived installation seeders
+
+Use `Nexia\AppRuntime\ArchivedSeedVersion` only with a supporting Core and
+Manager. Preserve the published class order and exact file contents under
+`database/seed-history/{version}.json` as `seeders` and `sources`. Pass the
+number of a new executable version. Only pending installations run that
+replacement in the original position. Use an ordinary additional version to
+correct existing data.

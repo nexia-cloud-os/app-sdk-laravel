@@ -9,6 +9,6 @@ interface VersionedTenantAppSeederContribution
 {
     public function appKey(): string;
 
-    /** @return array<positive-int, list<class-string<\Illuminate\Database\Seeder>>> */
+    /** @return array<positive-int, list<class-string<\Illuminate\Database\Seeder>>|\Nexia\AppRuntime\ArchivedSeedVersion> */
     public function versions(): array;
 }
