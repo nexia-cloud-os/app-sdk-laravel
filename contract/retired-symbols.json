@@ -107,6 +107,7 @@
     ],
     "movedFrontendImports": {
         "@nexia/sdk/host": [
+            "AppRouteFrameProps",
             "AppRoutePrefetchContext",
             "AppRoutePrefetcher",
             "AutoRegisterPackageSurfacesOptions",
@@ -244,6 +245,8 @@
             "SignatureSingleRequestPreparationReference",
             "SignatureSingleRequestSubmission",
             "SignatureTemporalDisplayPart",
+            "WorkSectionProps",
+            "chartCategoricalColor",
             "projectSignatureCapabilityCatalog",
             "signatureCapabilityIdentity"
         ],
@@ -262,12 +265,14 @@
             "NxFileInputButtonProps",
             "NxInputGroupAddonProps",
             "NxInputGroupProps",
+            "NxOverviewBandProps",
             "NxProgressProps",
             "NxResponsiveGridProps",
             "NxRichTextEditorProps",
             "NxRichTextUpdate",
             "NxRowListItemProps",
             "NxRowListProps",
+            "NxStatCardProps",
             "NxStaticFieldProps",
             "useAppAnalytics"
         ]
