@@ -6,6 +6,8 @@ use Nexia\Foundation\WorkforceAssignments;
 use Nexia\Identity\Contracts\Actor;
 use Nexia\Organization\Contracts\LegalEntity;
 use Nexia\Organization\Contracts\OperatingUnit;
+use Nexia\ResourceReference\Contracts\ResourceReferenceBatchResolutionContribution;
+use Nexia\ResourceReference\Contracts\ResourceReferenceSearchContribution;
 use Nexia\ResourceReference\Contracts\ResourceReferenceSelections;
 use Nexia\ResourceReference\PartySelectionConstraint;
 use Nexia\ResourceReference\PartySelectionEligibility;
@@ -18,6 +20,7 @@ use Nexia\ResourceReference\ResourceReferenceResolutionContext;
 use Nexia\ResourceReference\ResourceReferenceSelectionContext;
 use Nexia\ResourceReference\ResourceReferenceSelectionPage;
 use Nexia\ResourceReference\ResourceReferenceSelectionResult;
+use Nexia\ResourceReference\RestrictedResourceReferenceProvider;
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
@@ -495,6 +498,112 @@ assert($queryBase->search('')->page(1, 5)->page(2, 5)->get()['error']['code'] ==
 assert($queryBase->page(1, 10)->get()['page']['perPage'] === 10 && end($queryWire)['query'] === '');
 assert($queryBase->limit(10)->get()['status'] === 'success' && end($queryWire)['method'] === 'search'
     && end($queryWire)['limit'] === 10 && end($queryWire)['query'] === '');
+class CandidateProviderFixture extends RestrictedResourceReferenceProvider
+{
+    protected function key(): string
+    {
+        return 'sample-owner.candidate';
+    }
+
+    public function restrictedReads(): array
+    {
+        return ['sample-consumer.assignment' => [
+            'permission' => 'sample-consumer.assignment.read', 'population' => 'legal_entity',
+            'filter' => 'candidate_id', 'fields' => ['name'],
+        ]];
+    }
+
+    public function authorized(ResourceReferenceResolutionContext $context): bool
+    {
+        throw new LogicException('Legacy lookup must not enter the restricted provider.');
+    }
+
+    public function resolveCandidates(array $ids, ResourceReferenceResolutionContext $context): ResourceReferencePage
+    {
+        throw new LogicException('Legacy lookup must not enter the restricted provider.');
+    }
+}
+
+$candidateProvider = new CandidateProviderFixture;
+assert($candidateProvider->resourceKey() === 'sample-owner.candidate');
+assert($candidateProvider->resolve('001', $resolutionContext) === null);
+assert(! $candidateProvider instanceof ResourceReferenceSearchContribution);
+assert(! $candidateProvider instanceof ResourceReferenceBatchResolutionContribution);
+foreach ([
+    new class extends CandidateProviderFixture implements ResourceReferenceSearchContribution {
+        public function search(string $query, ResourceReferenceResolutionContext $context, int $limit): array { return []; }
+    },
+    new class extends CandidateProviderFixture implements ResourceReferenceBatchResolutionContribution {
+        public function resolveMany(array $resourceIds, ResourceReferenceResolutionContext $context): array { return []; }
+    },
+] as $mixedProvider) {
+    try {
+        $mixedProvider->resourceKey();
+        throw new RuntimeException('Mixed restricted and ordinary contributions were discoverable.');
+    } catch (LogicException) {}
+}
+
+// Restricted providers use the existing schema page, even for one candidate.
+$restrictedWire = [];
+$restrictedPairs = 0;
+$candidateReply = static function (array $body) use (&$restrictedWire): array {
+    $restrictedWire[] = $body;
+    $id = $body['context']['filters']['candidate_id'][0];
+    $item = new ResolvedResourceReference('sample-owner', 'sample-owner.candidate', $id, $id,
+        null, ['name' => 'Sample'], new DateTimeImmutable($body['context']['as_of']));
+
+    return ['items' => [$item->snapshot()], 'current_page' => 1, 'last_page' => 1,
+        'per_page' => $body['per_page'], 'total' => 1];
+};
+$restrictedClient = new readonly class(
+    $candidateReply,
+    static function (array $bodies) use ($candidateReply, &$restrictedPairs): array {
+        ++$restrictedPairs;
+
+        return array_map(static fn (array $body): array => ['status' => 200, 'result' => $candidateReply($body)], $bodies);
+    },
+) extends \Nexia\ResourceReference\TransportResourceReferences {
+    protected function supportsSchemaPageBatch(): bool { return true; }
+};
+foreach ([null, $operatingUnit] as $unit) {
+    $context = new ResourceReferenceResolutionContext($legalEntity, $actor, $resolutionContext->asOf,
+        $unit === null ? 'sample-consumer.assignment' : 'sample-consumer.unit-assignment', $unit);
+    $base = $restrictedClient->query('sample-owner.candidate', $context);
+    foreach ([1, 49, 50, 51, 100, 101] as $count) {
+        $restrictedWire = [];
+        $ids = array_map(static fn (int $n): string => sprintf('%03d', $n), range(1, $count));
+        if ($count > 50) {
+            assert($base->whereIn('candidate_id', $ids)->page(1, $count)->get()['error']['code'] === 'INVALID_ARGUMENT');
+            assert($restrictedWire === []);
+        }
+        $chunks = array_chunk($ids, 50);
+        $queries = array_map(static fn ($chunk) => $base->whereIn('candidate_id', $chunk)->page(1, count($chunk)), $chunks);
+        $single = array_map(static fn ($query) => $query->get(), $queries);
+        $singleWire = $restrictedWire;
+        $restrictedWire = [];
+        $restrictedPairs = 0;
+        $batch = $restrictedClient->queryBatch($queries)->get();
+        assert($restrictedPairs === intdiv(count($chunks), 2));
+        assert($batch['status'] === 'success' && $batch['data'] == $single);
+        assert($restrictedWire === $singleWire && count($restrictedWire) === count($chunks));
+        foreach ($chunks as $index => $chunk) {
+            $candidatePage = \Nexia\ResourceReference\ReferenceQueryResult::page($single[$index]);
+            assert($candidatePage->total === 1 && $candidatePage->items[0]->resourceId === $chunk[0]
+                && $candidatePage->items[0]->fields === ['name' => 'Sample']);
+            assert($restrictedWire[$index] === [
+                'method' => 'searchPageWithSchema', 'resource_key' => 'sample-owner.candidate',
+                'query' => '', 'page' => 1, 'per_page' => count($chunk), 'standard_query' => true,
+                'context' => [
+                    'actor_public_id' => $actor->publicId(), 'legal_entity_public_id' => $legalEntity->publicId(),
+                    'operating_unit_public_id' => $unit?->publicId(), 'as_of' => $context->asOf->format(DATE_ATOM),
+                    'purpose' => $context->purpose, 'filters' => ['candidate_id' => $chunk],
+                    'sort' => null, 'effective_through' => null,
+                ],
+            ]);
+        }
+    }
+}
+
 $bounded = $queryBase->where('active', false)->whereIn('count', [0, 2])->orderBy('label')->limit(10);
 $boundedResult = $bounded->get();
 assert($boundedResult['page']['perPage'] === 10 && end($queryWire)['method'] === 'searchPageWithSchema'

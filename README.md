@@ -619,6 +619,125 @@ payloads or tokens. Finally time the actual authorized workflow, including file
 reading and result preparation; a mocked transport benchmark is not end-to-end
 performance evidence.
 
+## Restricted candidate pages / 제한된 후보 조회 (unreleased)
+
+Use a dedicated resource to check known candidates for a declared purpose.
+The provider needs a Laravel SDK containing `RestrictedResourceReferenceProvider`
+(2.1.2 lacks it). First install the compatible SDK in the provider and runtime,
+then enable matching Manager and Core support before registering the provider.
+Enable the consumer last. Reverse this order for rollback. Existing resources
+and consumer query methods stay unchanged.
+
+이미 알고 있는 후보를 특정 업무에서 확인할 때 전용 리소스를 사용합니다.
+공급 앱과 런타임에 `RestrictedResourceReferenceProvider`를 포함한 Laravel
+SDK를 먼저 설치하세요. 2.1.2에는 이 클래스가 없습니다. 호환되는 Manager와
+Core를 적용한 뒤 공급자를 등록하고 소비 앱을 활성화합니다. 롤백은 역순으로
+진행합니다. 기존 리소스와 소비 앱의 조회 메서드는 유지됩니다.
+
+### Provider / 공급 앱
+
+Extend `Nexia\ResourceReference\RestrictedResourceReferenceProvider` in a
+dedicated contribution. Do not implement other reference contribution
+interfaces. Ordinary ID lookup returns null and older runtimes cannot
+dispatch the candidate method. Leave ordinary providers' `querySchema()`
+unchanged.
+
+별도 공급자에서 `Nexia\ResourceReference\RestrictedResourceReferenceProvider`를
+상속하세요. 다른 참조 공급 인터페이스를 함께 구현할 수 없습니다. 일반 ID
+조회는 null을 반환하며 구 실행기는 후보 전용 메서드를 호출할 수 없습니다.
+일반 공급자의 `querySchema()`는 변경하지 않습니다.
+
+Use an active `ResourceDescriptor` with `publicForBuilder: false`,
+`publicForIntegration: true`, `searchSchema: []`, `actions: []` and
+`mutation: null`. Exclude this resource from composition. Declare the filter
+and up to 20 distinct output fields per purpose in `fieldSchema`, using names
+matching `[a-z][a-z0-9_]{0,79}`. The SDK reserves `id` for direct lookups.
+
+활성 리소스 설명자에 `publicForBuilder: false`, `publicForIntegration: true`,
+`searchSchema: []`, `actions: []`, `mutation: null`을 지정하고 합성 대상에서
+제외합니다. 후보 필터와 목적별 출력 필드 최대 20개를 중복 없이 `fieldSchema`에
+등록합니다. 이름은 `[a-z][a-z0-9_]{0,79}`를 따르며 `id`는 직접 조회용 예약어입니다.
+
+Declare 1–50 stable rules in `restrictedReads()`. Prefix both purpose and
+active `.read` permission with the consumer App key (160 characters maximum
+each). Match the permission's assignment scope to the population.
+
+`restrictedReads()`에 고정된 규칙 1~50개를 선언합니다. 목적과 활성 `.read`
+권한은 모두 소비 앱 키로 시작하며 각각 160자 이하입니다. 권한 부여 범위와
+대상 집단을 일치시키세요.
+
+```php
+protected function key(): string
+{
+    return 'sample-owner.candidate';
+}
+
+public function restrictedReads(): array
+{
+    return [
+        'sample-consumer.assignment' => [
+            'permission' => 'sample-consumer.assignment.read',
+            'population' => 'legal_entity',
+            'filter' => 'candidate_id',
+            'fields' => ['name'],
+        ],
+    ];
+}
+```
+
+Implement `authorized($context)` to verify the declared rule through
+`SubjectPermissionAuthorizer`. In `resolveCandidates($ids, $context)`, check
+current membership and owner row policy using local data before counting.
+Return each visible ID once with `resourceId` and `display` equal to the
+requested ID, the requested `asOf` and only approved scalar or null fields.
+Omit links, revisions, state and protected values. Return a single
+`ResourceReferencePage` with `perPage` equal to the number of candidates
+and `total` equal to the visible count. No further callbacks are available.
+
+`authorized($context)`에서 `SubjectPermissionAuthorizer`로 선언한 규칙을
+검증합니다. `resolveCandidates($ids, $context)`에서 공급 앱의 현재 소속과
+행 정책을 적용한 뒤 허용된 후보만 한 번씩 반환합니다. `resourceId`와
+`display`는 요청 ID로, `asOf`는 요청 시점으로 설정합니다. 허용 필드의 단일
+값이나 null만 제공하며 링크·버전·상태·보호 값은 제외합니다. 한 페이지의
+`ResourceReferencePage`에 전체 후보 수를 `perPage`로, 허용된 건수를
+`total`로 지정합니다. 추가 콜백은 지원하지 않습니다.
+
+### Consumer / 소비 앱
+
+Check the business permission first. Use the current user, legal entity and
+business date. For `operating_unit`, pass the exact unit in the same entity.
+Send a list of 1–50 distinct, trimmed string IDs (1–160 characters each).
+Use no other filters, text search, sorting, protected values or date ranges.
+
+업무 권한을 먼저 확인합니다. 현재 사용자와 법인 및 업무 기준일을 사용하고
+`operating_unit`이면 해당 법인에 연결된 정확한 운영조직을 지정합니다.
+앞뒤 공백이 없는 문자열 ID(1~160자) 1~50개를 중복 없이 목록으로 보냅니다.
+다른 필터, 검색어, 정렬, 보호 값, 기간 조건은 사용하지 않습니다.
+
+```php
+$context = new \Nexia\ResourceReference\ResourceReferenceResolutionContext(
+    $legalEntity, $actor, $today, 'sample-consumer.assignment',
+);
+$result = $references->query('sample-owner.candidate', $context)
+    ->whereIn('candidate_id', $ids)->page(1, count($ids))->get();
+$page = \Nexia\ResourceReference\ReferenceQueryResult::page($result);
+if ($page === null || $page->total !== count($page->items)) {
+    throw new RuntimeException('Candidate page unavailable.');
+}
+```
+
+For larger sets, split each scope into chunks of up to 50. Request page 1
+with the actual size of each chunk, including the last. When using
+`queryBatch()`, check every result in order and keep partial results separate.
+Propagate failures. An omitted candidate may be inaccessible. Never infer
+deletion, complete a migration or retry with a broader lookup.
+
+후보가 많으면 범위별로 50개 이하로 나누고 마지막 묶음까지 각 묶음의 실제
+건수로 1페이지를 요청합니다. `queryBatch()`를 사용할 때는 개별 결과를 순서대로
+검사하고 부분 결과를 구분하세요. 실패는 호출자에게 전달합니다.
+누락된 후보는 접근 범위 밖일 수 있으므로
+삭제나 이관 완료의 근거로 삼거나 더 넓은 권한으로 다시 조회하지 않습니다.
+
 ## Optional custom read batching
 
 A read-only JSON GET controller method may declare `#[Nexia\AppRuntime\BatchableRead]`.
