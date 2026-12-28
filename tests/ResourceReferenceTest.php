@@ -90,6 +90,8 @@ $partySelection = PartySelectionConstraint::fromArray([
 ]);
 $actor = new class implements Actor
 {
+    public string $id = 'actor-public-id';
+
     public function key(): int|string
     {
         return 7;
@@ -97,7 +99,7 @@ $actor = new class implements Actor
 
     public function publicId(): string
     {
-        return 'actor-public-id';
+        return $this->id;
     }
 
     public function displayLabel(): string
@@ -117,6 +119,8 @@ $actor = new class implements Actor
 };
 $legalEntity = new class implements LegalEntity
 {
+    public string $id = 'legal-entity-public-id';
+
     public function key(): int|string
     {
         return 3;
@@ -124,7 +128,7 @@ $legalEntity = new class implements LegalEntity
 
     public function publicId(): string
     {
-        return 'legal-entity-public-id';
+        return $this->id;
     }
 
     public function displayLabel(): string
@@ -408,6 +412,14 @@ assert($complete->query('sample-owner.worker', $resolutionContext)->searches([])
 assert($complete->query('sample-owner.worker', $resolutionContext)->searches(['first'])->effectiveRange($completeFrom, $completeUntil)
     ->limit(100)->complete()->get()['error']['code'] === 'INVALID_ARGUMENT');
 // Standard queries retain the legacy wire operations while normalizing their response.
+$checks = [];
+$availability = new \Nexia\ResourceReference\TransportResourceReferences(static function (array $body) use (&$checks): bool {
+    $checks[] = $body;
+    return $body['method'] === 'hasProvider';
+});
+assert($availability->hasProvider('sample-owner.worker') && ! $availability->authorized('sample-owner.worker', $resolutionContext));
+assert(array_column($checks, 'method') === ['hasProvider', 'authorized'] && ! isset($checks[0]['context'])
+    && $checks[1]['context']['actor_public_id'] === $actor->publicId());
 $queryWire = [];
 $queryBatchWire = [];
 $queryClient = new \Nexia\ResourceReference\TransportResourceReferences(
@@ -521,16 +533,41 @@ assert($combined['status'] === 'partial' && $combined['data'][0]['page']['total'
 assert($basePage->whereIn('code', range(1, 51))->page(1)->get()['error']['code'] === 'INVALID_ARGUMENT' && count($pageCalls) === 2);
 
 $pageCalls = [];
+$contextPage = new ResourceReferenceResolutionContext($legalEntity, $actor, $resolutionContext->asOf,
+    $resolutionContext->purpose, $operatingUnit, filters: ['code' => 'first']);
+$contextQuery = $pages->query('sample-owner.worker', $contextPage)->page(1, 50);
+$implicitPage = $basePage->where('code', 'second')->limit(50);
+$paired = $pages->queryBatch([$contextQuery, $implicitPage])->get();
+assert(count($pageCalls) === 1 && array_column($pageCalls[0], 'method') === ['searchPageWithSchema', 'searchPageWithSchema']);
+assert(array_column(array_column($pageCalls[0], 'context'), 'filters') === [['code' => 'first'], ['code' => 'second']]);
+assert(array_column($pageCalls[0], 'per_page') === [50, 50] && $paired['status'] === 'partial'
+    && $paired['data'][1]['error']['code'] === 'FORBIDDEN');
+$pageCalls = [];
+foreach ([$implicitPage->page(1), $contextQuery->limit(10), $basePage->orderBy('-label')->page(1)] as $invalidPage) {
+    $badPages = $pages->queryBatch([$invalidPage, $invalidPage])->get();
+    assert(array_column(array_column($badPages['data'], 'error'), 'code') === ['INVALID_ARGUMENT', 'INVALID_ARGUMENT']);
+}
+assert($pageCalls === []);
+$pages->queryBatch([$contextQuery->useProviderFilters(), $implicitPage])->get();
+assert(array_column($pageCalls, 'method') === ['searchPage', 'searchPageWithSchema']);
+
+$pageCalls = [];
 $otherScope = new ResourceReferenceResolutionContext($legalEntity, $actor, $resolutionContext->asOf, 'sample.other', $operatingUnit);
 $otherPage = $pages->query('sample-owner.worker', $otherScope)->where('code', 'other')->page(1, 50);
 $pages->queryBatch([$parts[0], $otherPage])->get();
 assert(array_column($pageCalls, 'method') === ['searchPageWithSchema', 'searchPageWithSchema']);
 
+$maxFilters = $queryBase;
+for ($field = 1; $field <= 20; $field++) {
+    $maxFilters = $maxFilters->where('field'.$field, 'value');
+}
+assert($maxFilters->get()['status'] === 'success' && count(end($queryWire)['context']['filters']) === 20);
 $beforeInvalid = count($queryWire);
 $beforeBatchInvalid = count($queryBatchWire);
 foreach ([$queryBase->search(str_repeat('x', 161)), $queryBase->limit(0), $queryBase->limit(-1), $queryBase->limit(101), $queryBase->page(0),
     $queryBase->page(1, 0), $queryBase->page(100001), $queryBase->effectiveRange($from, $until)->page(1, 1001),
     $queryBase->effectiveRange($until, $from)->page(1),
+    $queryBase->orderBy('-label', 'asc'), $maxFilters->where('extra', 'value'),
     $bounded->page(1), $queryBase->where('active', true)->limit(101), $queryBase->where('active', true)->limit(0),
     $queryBase->where('count', null), $queryBase->where('id', false), $queryBase->whereIn('id', [1, 2])] as $invalid) {
     $failure = $invalid->get();
@@ -547,7 +584,15 @@ assert($queryBase->where('state', 'active')->get()['status'] === 'success'
     && end($queryWire)['method'] === 'searchPageWithSchema');
 assert($queryBase->where('state', 'active')->useProviderFilters()->get()['status'] === 'success'
     && end($queryWire)['method'] === 'searchPageWithSchema');
-assert($queryBase->where('id', 'one')->where('state', 'active')->get()['error']['code'] === 'UNSUPPORTED_IMPLEMENTATION');
+$before = count($queryWire);
+$strict = $queryBase->where('state', 'active')->useProviderFilters();
+foreach ([$strict->where('id', 'one'), $strict->whereIn('id', ['one']),
+    $strict->effectiveRange($from, $until)->page(1), $strict->effectiveRange($from, $until)->searches(['one'])] as $unsupportedQuery) {
+    $failure = $unsupportedQuery->get();
+    assert($failure['error']['code'] === 'UNSUPPORTED_IMPLEMENTATION');
+    assert($queryClient->queryBatch([$unsupportedQuery, $unsupportedQuery])->allowSharedFailure()->get()['data'] === [$failure, $failure]);
+}
+assert(count($queryWire) === $before);
 $strictContext = new ResourceReferenceResolutionContext($resolutionContext->legalEntity, $resolutionContext->actor,
     $resolutionContext->asOf, $resolutionContext->purpose, $resolutionContext->operatingUnit,
     effectiveThrough: $resolutionContext->asOf, filters: ['state' => 'active'], sort: '-label');
@@ -570,6 +615,12 @@ $before = count($queryWire);
 $grouped = $queryClient->queryBatch([$strictGroup, $strictGroup])->allowSharedFailure()->get();
 assert($grouped['status'] === 'success' && count($queryWire) - $before === 1
     && end($queryWire)['method'] === 'resolveManyGroupedWithSchema');
+$fluentGroup = $queryBase->whereIn('id', ['one'])->where('state', 'active')->orderBy('label', 'desc')
+    ->effectiveThrough($resolutionContext->asOf);
+$before = count($queryWire);
+$grouped = $queryClient->queryBatch([$fluentGroup, $strictGroup])->allowSharedFailure()->get();
+assert($grouped['status'] === 'success' && count($queryWire) - $before === 1
+    && end($queryWire)['method'] === 'resolveManyGroupedWithSchema' && count(end($queryWire)['groups']) === 2);
 $singleGrouped = $queryClient->queryBatch([$strictGroup])->allowSharedFailure()->get();
 assert($singleGrouped['data'][0]['data'][0]->snapshot() === $strictGroup->get()['data'][0]->snapshot());
 $before = count($queryWire);
@@ -591,6 +642,24 @@ $independent = $individualClient->queryBatch([
     $individualClient->query('other.item', $resolutionContext)->whereIn('id', ['two'])->effectiveThrough($resolutionContext->asOf),
 ])->allowSharedFailure()->get();
 assert($independent['status'] === 'success' && $individualWire === ['resolveMany', 'resolveMany']);
+$dated = $individualClient->query('sample-owner.worker', $resolutionContext)->effectiveThrough($resolutionContext->asOf);
+$plainIds = $dated->whereIn('id', ['one']);
+$filteredIds = $dated->where('state', 'active');
+foreach ([true, false] as $plainFirst) {
+    foreach ([[], ['two']] as $ids) {
+        $individualWire = [];
+        $queries = [$plainIds, $filteredIds->whereIn('id', $ids)];
+        $mixed = $individualClient->queryBatch($plainFirst ? $queries : array_reverse($queries))->allowSharedFailure()->get();
+        [$plainResult, $filteredResult] = $plainFirst ? $mixed['data'] : array_reverse($mixed['data']);
+        assert($plainResult['status'] === 'success' && $plainResult['data'][0]->resourceId === 'one');
+        if ($ids === []) {
+            assert($mixed['status'] === 'success' && $filteredResult['data'] === [] && $individualWire === ['resolveMany']);
+        } else {
+            assert($mixed['status'] === 'partial' && $filteredResult['error']['code'] === 'INVALID_QUERY');
+            assert($individualWire === ($plainFirst ? ['resolveMany', 'resolveManyGroupedWithSchema'] : ['resolveManyGroupedWithSchema', 'resolveMany']));
+        }
+    }
+}
 $individualWire = [];
 $legacyIndependent = $individualClient->queryBatch([
     $individualClient->query('sample-owner.worker', $strictContext)->whereIn('id', ['one'])->useProviderFilters(),
@@ -681,6 +750,21 @@ foreach ([0, 1, 499, 500, 501] as $rowCount) {
     }
     assert(count($seen) === $rowCount && count(array_unique($seen)) === $rowCount);
 }
+// A final page may contain fewer visible rows, but never more than the remaining total.
+$lastPage = ['items' => [$rangeReference('one'), $rangeReference('two')], 'current_page' => 2,
+    'last_page' => 2, 'per_page' => 500, 'total' => 501];
+$lastHost = new readonly class(static fn () => $lastPage, static fn () => [
+    ['status' => 200, 'result' => $lastPage],
+    ['status' => 200, 'result' => array_replace($lastPage, ['total' => 502])],
+]) extends \Nexia\ResourceReference\TransportResourceReferences {
+    protected function effectiveRangePageBatchLimit(): int { return 2; }
+};
+$lastQuery = $lastHost->query('sample-owner.worker', $resolutionContext)->effectiveRange($from, $until)->page(2, 500);
+assert($lastQuery->get()['error']['code'] === 'QUERY_FAILED');
+$lastPair = $lastHost->queryBatch([$lastQuery, $lastQuery])->allowSharedFailure()->get();
+assert($lastPair['status'] === 'partial' && $lastPair['data'][0]['error']['code'] === 'QUERY_FAILED'
+    && count($lastPair['data'][1]['data']) === 2);
+assert(ResourceReferencePage::empty(2, 500)->items === []);
 assert($queryClient->query('sample-owner.worker', $resolutionContext)->effectiveRange($from, $until)
     ->page(9, 500)->get()['error']['code'] === 'PAGE_UNAVAILABLE');
 $unavailable = $queryClient->query('sample-owner.worker', $resolutionContext)->search('')->page(9)->get();
@@ -955,6 +1039,14 @@ foreach (['', str_repeat('x', 256)] as $id) {
     assert($boundary->query('sample-owner.worker', $resolutionContext)->where('id', $id)->get()['error']['code'] === 'INVALID_ARGUMENT');
     assert($boundaryWire === []);
 }
+$lastInvalid = [...array_fill(0, 99, 'valid'), str_repeat('x', 256)];
+assert($boundary->query('sample-owner.worker', $resolutionContext)->whereIn('id', $lastInvalid)->get()['error']['code'] === 'INVALID_ARGUMENT');
+assert($boundaryWire === []);
+try {
+    new ResourceReferenceResolutionContext(null, $actor, $from, 'sample.filter', filters: ['key' => [...array_fill(0, 49, 'ok'), 42]]);
+    assert(false, 'The final filter value must also be a string.');
+} catch (InvalidArgumentException) {
+}
 foreach ([' id ', '   ', str_repeat('x', 255)] as $id) {
     assert($boundary->query('sample-owner.worker', $resolutionContext)->where('id', $id)->get()['status'] === 'success');
     assert(array_pop($boundaryWire)['resource_id'] === $id);
@@ -967,6 +1059,13 @@ foreach ([['status' => 200, 'result' => false], ['status' => 504, 'code' => 'RUN
     $items = $client->queryBatch([$selector->search('one'), $selector->search('two')])->get()['data'];
     assert($items[0]['status'] === 'success' && $items[1]['error']['code'] === ($bad['code'] ?? 'QUERY_FAILED'));
 }
+$contradictory = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => [], static fn () => [
+    ['status' => 504, 'code' => 'RUNTIME_REFERENCE_DEADLINE_EXCEEDED', 'upstream_status' => 403],
+    ['status' => 200, 'result' => []],
+]);
+$search = $contradictory->query('sample-owner.worker', $resolutionContext);
+$pair = $contradictory->queryBatch([$search->search('one'), $search->search('two')])->get();
+assert($pair['status'] === 'partial' && $pair['data'][0]['error'] === ['code' => 'TIMEOUT', 'httpStatus' => 504]);
 $callback401 = new \Nexia\ResourceReference\TransportResourceReferences(static fn () => throw new \Symfony\Component\HttpKernel\Exception\HttpException(401));
 assert($callback401->query('sample-owner.worker', $resolutionContext)->where('id', 'one')->get()['error']
     === ['code' => 'UPSTREAM_AUTHENTICATION_FAILED', 'httpStatus' => 502]);
@@ -1219,6 +1318,43 @@ assert(array_map('count', $rangeGroups) === [2, 2, 1]);
 assert(array_merge(...$rangeGroups) === array_map(fn ($c) => $c->asOf->format(DATE_ATOM), $contexts));
 assert(array_map(fn ($p) => $p['page']['total'] ?? null, $pages) === [0, null, 0, null, 0]);
 $rangeGroups = [];
+// The callback authenticates one actor. Keep separate purposes out of its shared failure scope.
+$otherActor = clone $actor;
+$otherActor->id = 'other-actor';
+$otherEntity = clone $legalEntity;
+$otherEntity->id = 'other-entity';
+$mixedScopes = [
+    $contexts[0],
+    new ResourceReferenceResolutionContext($legalEntity, $otherActor, $contexts[1]->asOf, 'sample-owner.read'),
+    new ResourceReferenceResolutionContext($legalEntity, $otherActor, $contexts[2]->asOf, 'sample-owner.export'),
+    $contexts[3],
+    new ResourceReferenceResolutionContext($otherEntity, $actor, $contexts[4]->asOf, 'sample-owner.read'),
+];
+$readRangePages($rangeHost, $mixedScopes);
+assert(array_map('count', $rangeGroups) === [1, 1, 1, 2]);
+$rangeGroups = [];
+
+// A host may return individual errors even when a shared transport failure is allowed.
+$rangeReplies = new readonly class($singleRange, static fn () => [
+    ['status' => 200, 'result' => $rangePage],
+    ['status' => 403],
+    ['status' => 504, 'code' => 'RUNTIME_REFERENCE_DEADLINE_EXCEEDED'],
+    ['status' => 200],
+    ['status' => 200, 'result' => null],
+]) extends \Nexia\ResourceReference\TransportResourceReferences {
+    protected function effectiveRangePageBatchLimit(): int { return 6; }
+};
+$pages = $readRangePages($rangeReplies, $contexts);
+assert($pages[0]['status'] === 'success');
+assert($pages[1]['error'] === ['code' => 'FORBIDDEN', 'httpStatus' => 403]);
+assert($pages[2]['error'] === ['code' => 'RUNTIME_REFERENCE_DEADLINE_EXCEEDED', 'httpStatus' => 504]);
+assert($pages[3]['error']['code'] === 'QUERY_FAILED' && $pages[4]['error']['code'] === 'PAGE_UNAVAILABLE');
+
+$brokenRange = new readonly class($singleRange, static fn () => []) extends \Nexia\ResourceReference\TransportResourceReferences {
+    protected function effectiveRangePageBatchLimit(): int { return 6; }
+};
+assert(array_column(array_column($readRangePages($brokenRange, $contexts), 'error'), 'code') === array_fill(0, 5, 'QUERY_FAILED'));
+
 $legacyRange = new \Nexia\ResourceReference\TransportResourceReferences($singleRange, static fn () => throw new LogicException('Unexpected batch'));
 assert(count($readRangePages($legacyRange, $contexts)) === 5);
 assert(array_map('count', $rangeGroups) === [1, 1, 1, 1, 1]);

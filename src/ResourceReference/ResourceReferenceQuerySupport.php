@@ -64,13 +64,6 @@ trait ResourceReferenceQuerySupport
 
                 return $this->referenceQuerySuccess($grouped['query-0'] ?? [], $options);
             }
-            if ($strictSchema && isset($options['search']) && ! isset($options['page'])) {
-                // Schema-checked searches are paged. Never silently truncate an explicit limit.
-                $size = $options['limit'] ?? 25;
-                unset($options['limit']);
-                $options['page'] = 1;
-                $options['per_page'] = $size;
-            }
             if ($strictSchema && (! array_key_exists('search', $options)
                 || (! array_key_exists('page', $options) && ! array_key_exists('per_page', $options)))) {
                 throw new ReferenceQueryFailure('UNSUPPORTED_IMPLEMENTATION', null);
@@ -184,7 +177,9 @@ trait ResourceReferenceQuerySupport
                     $next = $requests[$j];
                     $scope = $next['context'];
                     $options = $next['options'];
-                    if ($next['resource_key'] !== $item['resource_key'] || $scope->includeProtectedValues
+                    // Range pages can span entities, but the callback has one authenticated actor.
+                    if ($scope->actor !== $context->actor || $scope->purpose !== $context->purpose
+                        || $next['resource_key'] !== $item['resource_key'] || $scope->includeProtectedValues
                         || $scope->filters !== [] || $scope->sort !== null
                         || array_diff(array_keys($options), ['from', 'until', 'page', 'per_page']) !== []
                         || ! ($options['from'] ?? null) instanceof DateTimeImmutable
@@ -209,6 +204,7 @@ trait ResourceReferenceQuerySupport
             $ids = $item['options']['ids'] ?? null;
             if ($i + 1 < $count && is_array($ids) && count($item['options']) === 1 && ! $context->includeProtectedValues
                 && (($context->filters === [] && $context->sort === null) || $providerContext[$i])
+                && $requests[$i + 1]['options'] === $item['options']
                 && $this->referenceQuerySupports('resolveMany') && $this->validReferenceIds($ids)) {
                 for ($j = $i + 1; $j < $count; $j++) {
                     $next = $requests[$j];
@@ -242,10 +238,12 @@ trait ResourceReferenceQuerySupport
                     $next = $requests[$j];
                     $scope = $next['context'];
                     $ids = $next['options']['ids'] ?? null;
+                    // A grouped request has one schema mode. Keep plain reads independent of filtered groups.
                     if ($providerContext[$j] !== $providerContext[$i]
+                        || (! $providerContext[$i] && $context->sort === null && ($scope->filters === []) !== ($context->filters === []))
                         || $next['resource_key'] !== $item['resource_key'] || ! $this->sameBatchScope($context, $scope)
                         || $scope->includeProtectedValues || $scope->effectiveThrough === null
-                        || array_keys($next['options']) !== ['ids'] || ! is_array($ids) || ! $this->validReferenceIds($ids)) {
+                        || array_keys($next['options']) !== ['ids'] || ! is_array($ids) || $ids === [] || ! $this->validReferenceIds($ids)) {
                         break;
                     }
                     $groups['query-'.$j] = ['resource_ids' => $ids, 'as_of' => $scope->asOf,
@@ -335,16 +333,21 @@ trait ResourceReferenceQuerySupport
                 return null;
             }
 
-            $results = [];
-            foreach ($rows as $index => $row) {
-                $results[] = $row['status'] === 200
-                    ? $this->referenceQuerySuccess($row['result'], $pair[$index]['options'])
-                    : $this->referenceQueryError($row['code'] ?? LaravelQueryFailure::statusCode($row['status']), $row['status']);
-            }
-            return $results;
+            return $this->referenceBatchResults($rows, $pair);
         } catch (Exception $error) {
             return array_fill(0, 2, $this->referenceQueryException($error));
         }
+    }
+
+    private function referenceBatchResults(array $rows, array $requests): array
+    {
+        $results = [];
+        foreach ($rows as $index => $row) {
+            $results[] = $row['status'] === 200
+                ? $this->referenceQuerySuccess($row['result'], $requests[$index]['options'])
+                : $this->referenceQueryError($row['code'] ?? LaravelQueryFailure::statusCode($row['status']), $row['status']);
+        }
+        return $results;
     }
 
     private function referenceQuerySuccess(ResolvedResourceReference|ResourceReferencePage|array|null $value, array $options): array
@@ -406,8 +409,13 @@ trait ResourceReferenceQuerySupport
 
     private function validReferenceIds(array $ids): bool
     {
-        return array_filter($ids, static fn (mixed $id): bool => ! is_string($id)
-            || $id === '' || mb_strlen($id) > 255) === [];
+        foreach ($ids as $id) {
+            if (! is_string($id) || $id === '' || mb_strlen($id) > 255) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function sameReferenceDate(?DateTimeImmutable $a, ?DateTimeImmutable $b): bool

@@ -99,6 +99,10 @@ Add a public contract only for a shared capability with distinct semantics.
 Document its owner, scope, failure behavior and a migration example, and
 test both single and batched reads when both are supported.
 
+Count and paginate the same authorized selection. `ResourceReferencePage`
+rejects rows beyond the reported total. A short or empty page alone does
+not establish that a migration or synchronization has read every row.
+
 Preserve the original actor and scope. A failed read must not become an
 empty result. Check each result of `queryBatch([$first, $second])->get()`
 in input order, including partial failures. Use `useProviderFilters()`
@@ -536,6 +540,13 @@ for stable bindings, pagination and unchanged protected-result limits.
 
 ### Grouped Resource Reference resolution
 
+Check [Permissions and roles](https://developers.nexia.to/docs/architecture-permissions-and-roles)
+for the difference between a grant boundary and its subjects. Before using a
+batch for migration or synchronization, follow the
+[reference guide](https://developers.nexia.to/docs/platform-extensions-resource-references)
+and run the partial-result example in
+[Test an App](https://developers.nexia.to/docs/building-apps-test-an-app).
+
 Use one immutable selector per effective date with an injected
 `ResourceReferenceQueries $references`. Keep the actor, Legal Entity,
 operating unit and purpose in the authorized resolution context. Supply
@@ -566,7 +577,11 @@ Missing or denied IDs may be omitted. Never retry them through an unscoped
 lookup. Use schema-validated fields by default. Only use `useProviderFilters()`
 when the owner explicitly handles the context filters and sort. Providers can
 ignore these hints. They cannot grant access. Fluent field filters and sorting
-still require a query schema. The transport splits requests into at most 31 groups and
+still require a query schema. Supply at most 20 filter fields across the
+context and fluent calls. Use `orderBy('label', 'desc')` for descending order.
+The leading minus belongs only in the context form `sort: '-label'`.
+
+The transport splits requests into at most 31 groups and
 400 total selectors, with at most 100 unique IDs per group fragment. Bound the
 consumer's input window too: transport splitting does not bound the entire
 input collection or an owner's in-memory result size.

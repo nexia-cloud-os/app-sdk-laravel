@@ -11,6 +11,8 @@ use Nexia\ResourceReference\ResourceReferenceResolutionContext;
 interface ResourceReferenceBatchResolutionContribution extends ResourceReferenceResolutionContribution
 {
     /**
+     * Restrict every ID to the authorized selection. Omit inaccessible IDs and propagate read failures.
+     *
      * @param  list<string>  $resourceIds
      * @return array<string, ResolvedResourceReference> References keyed by resource id.
      */

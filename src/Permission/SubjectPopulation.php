@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Nexia\Permission;
 
+/**
+ * Subjects of an authorized action within its grant scope. The owning App verifies
+ * the relationship and limits fields. Self can anchor a dedicated relationship
+ * lookup without granting general access to related people's records.
+ */
 enum SubjectPopulation: string
 {
     /** Internal wildcard used by protected and recovery grants. */

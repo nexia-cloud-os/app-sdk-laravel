@@ -163,7 +163,8 @@ final class ResourceReferenceQuery
         }
 
         $next = clone $this;
-        if ($next->sort !== null || $this->context->sort !== null || ! in_array($direction, ['asc', 'desc'], true)) {
+        if ($next->sort !== null || $this->context->sort !== null
+            || str_starts_with($field, '-') || ! in_array($direction, ['asc', 'desc'], true)) {
             $next->options['_invalid'] = true;
         }
         $next->sort = ($direction === 'desc' ? '-' : '').$field;
@@ -242,11 +243,20 @@ final class ResourceReferenceQuery
             && array_intersect(array_keys($options), ['id', 'ids', 'queries', 'from', 'until', 'complete']) === []) {
             $options['search'] ??= '';
         }
-        if ($this->providerFilters && $this->filters === [] && $this->sort === null
-            && ($this->context->filters !== [] || $this->context->sort !== null)) {
-            $options['_provider_filters'] = true;
-        }
         $context = $this->context;
+        if ($fluent || $context->filters !== [] || $context->sort !== null) {
+            if ($this->providerFilters && ! $fluent) {
+                $options['_provider_filters'] = true;
+            } elseif (isset($options['search'])) {
+                // Normalize schema searches before choosing single or paired transport.
+                $options['_query_schema'] = true;
+                if (! isset($options['page'])) {
+                    $options['page'] = 1;
+                    $options['per_page'] = $options['limit'] ?? 25;
+                    unset($options['limit']);
+                }
+            }
+        }
         if ($this->asOf === null && ! $this->hasThrough && $this->filters === [] && $this->sort === null
             && $context->filters === []) {
             return ['resource_key' => $this->resourceKey, 'context' => $context, 'options' => $options];
@@ -258,9 +268,6 @@ final class ResourceReferenceQuery
                 $this->hasThrough ? $this->through : $context->effectiveThrough,
                 array_merge($context->filters, $this->filters), $this->sort ?? $context->sort,
             );
-            if ($fluent) {
-                $options['_query_schema'] = true;
-            }
         } catch (InvalidArgumentException) {
             $options['_invalid'] = true;
         }

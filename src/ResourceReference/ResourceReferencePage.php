@@ -23,8 +23,7 @@ final readonly class ResourceReferencePage
             || $this->perPage < 1
             || $this->total < 0
             || $itemCount > $this->perPage
-            || $itemCount > $this->total
-            || ($this->currentPage > $this->lastPage && $itemCount > 0)) {
+            || $itemCount > max(0, $this->total - ($this->currentPage - 1) * $this->perPage)) {
             throw new InvalidArgumentException('Resource Reference pagination metadata is invalid.');
         }
 

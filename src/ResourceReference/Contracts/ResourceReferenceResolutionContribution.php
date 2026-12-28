@@ -12,6 +12,7 @@ interface ResourceReferenceResolutionContribution
 {
     public function resourceKey(): string;
 
+    /** Apply the same row and field policy as batch and search. Null may mean missing or inaccessible. */
     public function resolve(
         string $resourceId,
         ResourceReferenceResolutionContext $context,

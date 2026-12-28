@@ -194,11 +194,14 @@ readonly class TransportResourceReferences implements ResourceReferenceQueries
             throw new RuntimeException('Invalid batch reference response.');
         }
         if ($result['status'] !== 200) {
-            $code = $result['code'] ?? null;
+            $code = isset($result['upstream_status']) ? null : ($result['code'] ?? null);
             if ($code !== null && (! is_string($code) || (LaravelQueryFailure::RUNTIME_STATUS[$code] ?? null) !== $result['status'])) {
                 throw new RuntimeException('Invalid batch reference failure.');
             }
             return $code === null ? ['status' => $result['status']] : ['status' => $result['status'], 'code' => $code];
+        }
+        if (! array_key_exists('result', $result)) {
+            throw new RuntimeException('Missing batch reference result.');
         }
         return ['status' => 200, 'result' => $decode($result, $index)];
     }
@@ -313,23 +316,13 @@ readonly class TransportResourceReferences implements ResourceReferenceQueries
                 'page' => $options['page'], 'per_page' => $options['per_page'], 'standard_query' => true,
             ]);
         }
-        $rows = ($this->sendBatch)($bodies);
-        if (! is_array($rows) || ! array_is_list($rows) || count($rows) !== count($requests)) {
-            throw new RuntimeException('Invalid batch reference response.');
-        }
-
-        $results = [];
-        foreach ($requests as $i => $request) {
-            $row = $rows[$i];
+        $rows = $this->decodeBatch($bodies, function (array $row, int $index) use ($requests): ?ResourceReferencePage {
+            $request = $requests[$index];
             $options = $request['options'];
-            if (($row['status'] ?? null) !== 200 || ! array_key_exists('result', $row)) {
-                throw new RuntimeException('Invalid effective-range response.');
-            }
-            $page = $this->standardPage($row['result'], $request['resource_key'], null, $options['page'], $options['per_page']);
-            $results[] = $this->referenceQuerySuccess($page, $options);
-        }
+            return $this->standardPage($row['result'], $request['resource_key'], null, $options['page'], $options['per_page']);
+        });
 
-        return $results;
+        return $this->referenceBatchResults($rows, $requests);
     }
 
     private function executeReferenceCompleteRangeQuery(string $resourceKey, array $queries, DateTimeImmutable $from, DateTimeImmutable $until, ResourceReferenceResolutionContext $context): ?array
