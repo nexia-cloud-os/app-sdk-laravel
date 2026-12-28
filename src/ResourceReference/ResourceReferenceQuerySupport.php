@@ -270,13 +270,16 @@ trait ResourceReferenceQuerySupport
             }
 
             // A plain search has no provider flag. Each side must still opt in to its own context filters.
-            if ($i + 1 < $count
-                && ($providerContext[$i] || ($context->filters === [] && $context->sort === null))
-                && ($providerContext[$i + 1] || ($requests[$i + 1]['context']->filters === [] && $requests[$i + 1]['context']->sort === null))
-                && ($providerContext[$i] === $providerContext[$i + 1]
-                    || ($this->isSimpleBatchSearch($item['options']) && $this->isSimpleBatchSearch($requests[$i + 1]['options'])))
-                && method_exists($this, 'canCombineReferenceSearches') && $this->canCombineReferenceSearches()) {
-                $pair = $this->referenceTransportPair($item, $requests[$i + 1]);
+            if ($i + 1 < $count && method_exists($this, 'canCombineReferenceSearches') && $this->canCombineReferenceSearches()) {
+                $next = $requests[$i + 1];
+                $schemaPages = $this->isSchemaPage($item['options']) && $this->isSchemaPage($next['options'])
+                    && $item['resource_key'] === $next['resource_key'] && $this->referenceQuerySupports('searchPage')
+                    && method_exists($this, 'supportsSchemaPageBatch') && $this->supportsSchemaPageBatch();
+                $plain = ($providerContext[$i] || ($context->filters === [] && $context->sort === null))
+                    && ($providerContext[$i + 1] || ($next['context']->filters === [] && $next['context']->sort === null))
+                    && ($providerContext[$i] === $providerContext[$i + 1]
+                        || ($this->isSimpleBatchSearch($item['options']) && $this->isSimpleBatchSearch($next['options'])));
+                $pair = $schemaPages || $plain ? $this->referenceTransportPair($item, $next, $schemaPages) : null;
                 if ($pair !== null) {
                     array_push($results, ...$pair);
                     $i += 2;
@@ -303,7 +306,7 @@ trait ResourceReferenceQuerySupport
     }
 
     /** A pair shares transport only. Each response keeps its own status and context. */
-    private function referenceTransportPair(array $first, array $second): ?array
+    private function referenceTransportPair(array $first, array $second, bool $schemaPages): ?array
     {
         $context = $first['context'];
         $other = $second['context'];
@@ -313,7 +316,9 @@ trait ResourceReferenceQuerySupport
 
         $pair = [$first, $second];
         try {
-            if ($this->isSimpleBatchSearch($first['options']) && $this->isSimpleBatchSearch($second['options'])
+            if ($schemaPages) {
+                $rows = $this->executeSchemaPageBatch($pair);
+            } elseif ($this->isSimpleBatchSearch($first['options']) && $this->isSimpleBatchSearch($second['options'])
                 && $this->referenceQuerySupports('search') && $this->referenceQuerySupports('searchBatch')) {
                 $rows = $this->executeReferenceBatchSearch($pair);
             } elseif (method_exists($this, 'supportsReferenceIdBatch') && $this->supportsReferenceIdBatch()
@@ -415,6 +420,12 @@ trait ResourceReferenceQuerySupport
     {
         return $a->actor === $b->actor && $a->legalEntity === $b->legalEntity
             && $a->operatingUnit === $b->operatingUnit && $a->purpose === $b->purpose && $a->sort === $b->sort;
+    }
+
+    private function isSchemaPage(array $options): bool
+    {
+        return ($options['_query_schema'] ?? false) === true && is_string($options['search'] ?? null)
+            && is_int($options['page'] ?? null) && is_int($options['per_page'] ?? null) && count($options) === 4;
     }
 
     private function isSimpleBatchSearch(array $options): bool

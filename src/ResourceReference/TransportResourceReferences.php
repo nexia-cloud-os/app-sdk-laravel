@@ -203,6 +203,23 @@ readonly class TransportResourceReferences implements ResourceReferenceQueries
         return ['status' => 200, 'result' => $decode($result, $index)];
     }
 
+    private function executeSchemaPageBatch(array $requests): array
+    {
+        $bodies = [];
+        foreach ($requests as $item) {
+            $options = $item['options'];
+            $bodies[] = $this->body('searchPageWithSchema', $item['resource_key'], $item['context'], [
+                'query' => $options['search'], 'page' => $options['page'], 'per_page' => $options['per_page'], 'standard_query' => true,
+            ]);
+        }
+
+        return $this->decodeBatch($bodies, function (array $row, int $index) use ($requests): ?ResourceReferencePage {
+            $item = $requests[$index];
+            return $this->standardPage($row['result'] ?? null, $item['resource_key'], $item['context'],
+                $item['options']['page'], min($item['options']['per_page'], 100));
+        });
+    }
+
     private function executeReferenceBatchSearch(array $searches): array
     {
         $bodies = [];

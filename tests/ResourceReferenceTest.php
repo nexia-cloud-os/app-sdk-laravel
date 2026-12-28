@@ -496,6 +496,36 @@ foreach ([$queryBase->effectiveRange($from, $until)->page(1), $queryBase->page(1
     assert($rangePage->get()['page']['perPage'] === 500);
 }
 assert($queryBase->effectiveRange($from, $until)->page(1, 25)->get()['page']['perPage'] === 25);
+$pageCalls = [];
+$pages = new readonly class(
+    static function (array $body) use (&$pageCalls): ?array {
+        $pageCalls[] = $body;
+        return null;
+    },
+    static function (array $bodies) use (&$pageCalls): array {
+        $pageCalls[] = $bodies;
+        return [['status' => 200, 'result' => ['items' => [], 'current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]],
+            ['status' => 403]];
+    },
+) extends \Nexia\ResourceReference\TransportResourceReferences {
+    protected function supportsSchemaPageBatch(): bool { return true; }
+};
+$basePage = $pages->query('sample-owner.worker', $resolutionContext);
+$parts = array_map(fn ($ids) => $basePage->whereIn('code', $ids)->page(1, 50), array_chunk(range(1, 101), 50));
+$combined = $pages->queryBatch($parts)->get();
+assert(count($pageCalls) === 2 && array_column($pageCalls[0], 'method') === ['searchPageWithSchema', 'searchPageWithSchema']);
+assert($pageCalls[0][1]['context']['filters']['code'] === array_map('strval', range(51, 100))
+    && $pageCalls[1]['context']['filters']['code'] === ['101']);
+assert($combined['status'] === 'partial' && $combined['data'][0]['page']['total'] === 0
+    && $combined['data'][1]['error']['code'] === 'FORBIDDEN' && $combined['data'][2]['error']['code'] === 'PAGE_UNAVAILABLE');
+assert($basePage->whereIn('code', range(1, 51))->page(1)->get()['error']['code'] === 'INVALID_ARGUMENT' && count($pageCalls) === 2);
+
+$pageCalls = [];
+$otherScope = new ResourceReferenceResolutionContext($legalEntity, $actor, $resolutionContext->asOf, 'sample.other', $operatingUnit);
+$otherPage = $pages->query('sample-owner.worker', $otherScope)->where('code', 'other')->page(1, 50);
+$pages->queryBatch([$parts[0], $otherPage])->get();
+assert(array_column($pageCalls, 'method') === ['searchPageWithSchema', 'searchPageWithSchema']);
+
 $beforeInvalid = count($queryWire);
 $beforeBatchInvalid = count($queryBatchWire);
 foreach ([$queryBase->search(str_repeat('x', 161)), $queryBase->limit(0), $queryBase->limit(-1), $queryBase->limit(101), $queryBase->page(0),
