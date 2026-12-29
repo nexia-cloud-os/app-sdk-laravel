@@ -16,6 +16,11 @@ final class DashboardWidget
      * metadata (widget selection guidance), not user-visible copy, so it
      * stays a literal English string.
      *
+     * Widgets with selected Legal Entity scope can declare other
+     * source keys in props.queryRef.alternatives. All sources share args.
+     * Read the viewer's authorized subset from useWidgetQueryRuntime().availableTools.
+     * Legacy renderer metadata does not control placement on unified hosts.
+     *
      * @param  array<string, mixed>  $spec
      * @param  list<DashboardWidgetParameter>  $parameters
      * @param  list<string>  $requiredAnyPermission
@@ -41,6 +46,24 @@ final class DashboardWidget
 
         if ($spec === [] || ! isset($spec['component'])) {
             throw new InvalidArgumentException("DashboardWidget {$key} spec is not a ComponentSpec dict");
+        }
+
+        $props = $spec['props'] ?? [];
+        $query = $props['queryRef'] ?? null;
+        if (is_array($query) && array_key_exists('alternatives', $query)) {
+            $alternatives = $query['alternatives'];
+            if (array_key_exists('availableTools', $props)
+                || ! is_array($alternatives) || ! array_is_list($alternatives) || $alternatives === [] || count($alternatives) > 9) {
+                throw new InvalidArgumentException("DashboardWidget {$key} has invalid source alternatives.");
+            }
+            $seen = [];
+            foreach ([$query['tool'] ?? null, ...$alternatives] as $source) {
+                if (! is_string($source) || strlen($source) > 191 || ! str_starts_with($source, explode('.', $key, 2)[0].'.')
+                    || ! preg_match('/\A[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_]*)+\z/D', $source) || isset($seen[$source])) {
+                    throw new InvalidArgumentException("DashboardWidget {$key} needs unique App source keys.");
+                }
+                $seen[$source] = true;
+            }
         }
 
         if ($height !== null) {

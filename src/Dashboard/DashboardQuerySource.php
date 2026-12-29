@@ -11,7 +11,7 @@ use Nexia\Agent\AgentToolRouting;
 use Nexia\Agent\AgentToolSurface;
 use Nexia\Permission\SubjectPopulation;
 
-/** Read-only App query that may feed a human Dashboard and, when opted in, an agent tool. */
+/** Read-only App query that may feed a Dashboard and, when opted in, an agent tool. */
 final readonly class DashboardQuerySource
 {
     private const TOOL_KEY_PATTERN = '/\A[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_]*)+\z/D';
@@ -37,7 +37,7 @@ final readonly class DashboardQuerySource
         public bool $repeatableRead = false,
         public bool $requiresAllAdditionalReadPermissions = false,
     ) {
-        if ($tenantWideRead && ($capability !== RendererCapability::HumanOnly || ! $usesLegalEntitySelection
+        if ($tenantWideRead && (! $usesLegalEntitySelection
             || $legalEntityScope !== 'selected' || $subjectPopulation === SubjectPopulation::Self)) {
             throw new InvalidArgumentException("Dashboard query source {$key} has an invalid tenant-wide read contract.");
         }
@@ -71,9 +71,9 @@ final readonly class DashboardQuerySource
         if ($additionalReadPermissions !== [] && ! $usesLegalEntitySelection) {
             throw new InvalidArgumentException("Dashboard query source {$key} extra reads require legal entity selection.");
         }
-        if ($requiresAllAdditionalReadPermissions && ($additionalReadPermissions === [] || $capability !== RendererCapability::HumanOnly
+        if ($requiresAllAdditionalReadPermissions && ($additionalReadPermissions === []
             || $subjectPopulation !== SubjectPopulation::LegalEntity || $legalEntityScope !== 'selected' || $tenantWideRead)) {
-            throw new InvalidArgumentException("Dashboard query source {$key} requires legal entity read permissions for a human widget.");
+            throw new InvalidArgumentException("Dashboard query source {$key} requires legal entity read permissions for a widget.");
         }
         if ($visibilityPermissionGroups !== [] && (! $usesLegalEntitySelection || array_is_list($visibilityPermissionGroups) || count($visibilityPermissionGroups) > 20)) {
             throw new InvalidArgumentException("Dashboard query source {$key} visibility groups require legal entity selection.");
@@ -211,7 +211,7 @@ final readonly class DashboardQuerySource
     }
 
     /**
-     * Human Dashboard backing source. This is deliberately not an Agent tool
+     * Dashboard backing source. This is deliberately not an Agent tool
      * definition: the Agent invokes the POST dispatcher declared above, while
      * the Dashboard bridge reads this GET source after its own authorization
      * and Subject Population checks.

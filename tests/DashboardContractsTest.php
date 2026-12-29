@@ -130,7 +130,7 @@ if ($referenceSource->widgetReferenceReads !== [$reference]) throw new RuntimeEx
 
 $tenantWide = new DashboardQuerySource('sample-time.company.read', 'Company source', '/api/sample-time/company',
     'sample-time.leave_balance.read', SubjectPopulation::LegalEntity, pollingOnly: true,
-    usesLegalEntitySelection: true, legalEntityScope: 'selected', tenantWideRead: true);
+    usesLegalEntitySelection: true, legalEntityScope: 'selected', capability: RendererCapability::HumanAndAgent, tenantWideRead: true);
 if (! $tenantWide->tenantWideRead) throw new RuntimeException('Tenant-wide dashboard contract was not retained.');
 
 $requiredReads = new DashboardQuerySource('sample-time.account_summary.read', 'Account summary', '/api/sample-time/account-summary',
@@ -143,9 +143,6 @@ if (! $requiredReads->requiresAllAdditionalReadPermissions || $tenantWide->requi
 $invalidFactories = [
     static fn (): DashboardQuerySource => new DashboardQuerySource('sample-time.company.read', 'Invalid company source', '/api/sample-time/company',
         'sample-time.leave_balance.read', SubjectPopulation::LegalEntity, pollingOnly: true, tenantWideRead: true),
-    static fn (): DashboardQuerySource => new DashboardQuerySource('sample-time.company.read', 'Invalid agent source', '/api/sample-time/company',
-        'sample-time.leave_balance.read', SubjectPopulation::LegalEntity, pollingOnly: true, usesLegalEntitySelection: true,
-        legalEntityScope: 'selected', capability: RendererCapability::HumanAndAgent, tenantWideRead: true),
     static fn (): DashboardQuerySource => new DashboardQuerySource('sample-time.company.read', 'Invalid self source', '/api/sample-time/company',
         'sample-time.leave_balance.read', SubjectPopulation::Self, pollingOnly: true, usesLegalEntitySelection: true,
         legalEntityScope: 'selected', tenantWideRead: true),
@@ -195,6 +192,17 @@ $invalidFactories = [
         pollingOnly: true,
     ),
 ];
+
+$selectable = static fn ($keys, $capability = RendererCapability::HumanOnly) => new DashboardWidget(
+    'sample.summary', 'sample.title', 'Summary', ['component' => 'Table', 'props' => [
+        'queryRef' => ['tool' => 'sample.mine', 'alternatives' => $keys, 'args' => []],
+    ]], DashboardWidgetKind::Table, capability: $capability,
+);
+assert($selectable(['sample.team'])->toArray()['spec']['props']['queryRef']['alternatives'] === ['sample.team']);
+foreach ([[], null, ['sample.mine'], ['sample.team', 'sample.team'], ['foreign.team'], [1], array_map(fn ($n) => 'sample.key'.$n, range(1, 10))] as $keys) {
+    $invalidFactories[] = fn () => $selectable($keys);
+}
+$selectable(['sample.team'], RendererCapability::HumanAndAgent);
 
 foreach ($invalidFactories as $factory) {
     try {
