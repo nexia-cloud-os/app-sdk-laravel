@@ -21,4 +21,10 @@ interface ScheduledPersonAccessEnds
      * @return array{status:string,user_public_id:?string,revoked_grants:int}
      */
     public function execute(string $reservationId): array;
+
+    /** Scheduled work only. The host deduplicates terminal failures per reservation. */
+    public function reportFailure(string $reservationId): void;
+
+    /** @return 'restored'|'review_required'|'cancelled' */
+    public function reverse(Actor $actor, string $reservationId, string $reason): string;
 }

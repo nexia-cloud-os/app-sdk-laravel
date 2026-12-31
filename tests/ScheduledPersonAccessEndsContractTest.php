@@ -12,6 +12,8 @@ assert($contract->isInterface());
 foreach ([
     'reserve' => [['actor', 'personPartyPublicId', 'legalEntityKey', 'sourceReference', 'effectiveOn', 'workKey'], 'string'],
     'cancel' => [['actor', 'reservationId'], 'void'],
+    'reverse' => [['actor', 'reservationId', 'reason'], 'string'],
+    'reportFailure' => [['reservationId'], 'void'],
     'execute' => [['reservationId'], 'array'],
 ] as $name => [$names, $returnType]) {
     $method = $contract->getMethod($name);
