@@ -66,4 +66,17 @@ if ($locate['intent'] !== 'locate'
     throw new RuntimeException('Shell navigation locate action contract changed unexpectedly.');
 }
 
+$personal = NavigationItem::make(
+    id: 'sample-notes', route: '/apps/sample/notes', icon: 'file', sort: 10,
+    labelKey: 'sample.note.list.title', appKey: 'sample', contextId: 'app', groupId: 'operations',
+    permission: ['sample.note.read', 'sample.note.create'],
+    subjectPopulations: [\Nexia\Permission\SubjectPopulation::Self, 'direct_reports'],
+)->toArray();
+$menu = \Nexia\Navigation\AppNavigation::resolve(['navigation' => [
+    ['screen' => 'sample-notes', 'sort' => 20],
+]], 'sample', [$personal]);
+if ($menu !== [[...$personal, 'sort' => 20]] || $personal['subject_populations'] !== ['self', 'direct_reports']) {
+    throw new RuntimeException('Menu placement must retain screen permissions and populations.');
+}
+
 fwrite(STDOUT, "Navigation contracts passed.\n");

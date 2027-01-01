@@ -22,6 +22,7 @@ final readonly class DirectoryHost
         public Closure $sites,
         public ?Closure $evidence = null,
         public ?Closure $projection = null,
+        public ?Closure $save = null,
     ) {}
 
     public function install(): void

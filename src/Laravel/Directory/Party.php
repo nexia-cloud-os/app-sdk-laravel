@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nexia\Laravel\Directory;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Collection;
@@ -21,7 +22,55 @@ final class Party extends DirectoryModel
 
     use SoftDeletes;
 
+    protected const INACTIVE = 'archived';
+
+    protected function runSoftDelete()
+    {
+        parent::performDeleteOnModel();
+    }
+
+    public function restore()
+    {
+        return parent::restore();
+    }
+
     protected $table = 'public.nexia_directory_parties';
+
+    protected const RESOURCE = 'directory.party';
+
+    public function legalEntity(): HasOne
+    {
+        return $this->hasOne(LegalEntity::class, 'party_public_id', 'public_id');
+    }
+
+    public function user(): HasOne
+    {
+        return $this->hasOne(User::class, 'party_key');
+    }
+
+    /** Hydrate the selected rows in batches, keeping SQL filters on the basic directory. */
+    public function scopeWithDetails(Builder $query): Builder
+    {
+        return $query->afterQuery(static function ($rows) {
+            // Laravel also invokes afterQuery for scalar pluck results.
+            if (! $rows->first() instanceof self) {
+                return $rows;
+            }
+            $ids = $rows->pluck('public_id');
+            if ($ids->containsStrict(null)) {
+                throw new \LogicException('Select public_id when loading Party details.');
+            }
+            $profiles = self::details($ids->all());
+            foreach ($rows as $row) {
+                $profile = $profiles->get(strtolower($row->public_id));
+                if ($profile !== null) {
+                    $row->setRawAttributes($profile->getAttributes() + $row->getAttributes(), true);
+                }
+            }
+
+            return $rows;
+        });
+    }
 
     protected function casts(): array
     {
@@ -38,8 +87,8 @@ final class Party extends DirectoryModel
         $term = '%'.addcslashes($search, '\\%_').'%';
 
         return $query->where(fn (Builder $names) => $names
-            ->where($this->qualifyColumn('display_name'), 'ilike', $term)
-            ->orWhere($this->qualifyColumn('legal_name'), 'ilike', $term));
+            ->whereLike($this->qualifyColumn('display_name'), $term)
+            ->orWhereLike($this->qualifyColumn('legal_name'), $term));
     }
 
     public function scopeWithRoles(Builder $query, Actor $actor, array $roles): Builder
@@ -47,16 +96,22 @@ final class Party extends DirectoryModel
         $directory = (self::directoryHost()->relationships)();
         $ids = [];
         for ($page = 1; ; $page++) {
-            // shortcut: bound the lookup before the App SQL runs; use searchByRoles for a broad directory.
-            if ($page > 100) {
-                throw new \LengthException('Party role scope exceeds 10,000 matches.');
-            }
             $result = $directory->search($actor, '', $roles, [], $page, 100);
             foreach ($result['items'] as $party) {
                 $ids[$party['public_id']] = true;
             }
             if (! $result['has_more']) {
-                return $query->whereIn($this->qualifyColumn('public_id'), array_keys($ids));
+                $column = $this->qualifyColumn('public_id');
+                // A single bound JSON array avoids PostgreSQL's parameter limit on large role sets.
+                if ($query->getConnection()->getDriverName() === 'pgsql' && count($ids) > 10000) {
+                    $wrapped = $query->getQuery()->getGrammar()->wrap($column);
+
+                    return $query->whereRaw($wrapped.'::text in (select json_array_elements_text(?::json))', [
+                        json_encode(array_keys($ids), JSON_THROW_ON_ERROR),
+                    ]);
+                }
+
+                return $query->whereIn($column, array_keys($ids));
             }
         }
     }
@@ -66,6 +121,37 @@ final class Party extends DirectoryModel
         $result = (self::directoryHost()->relationships)()->search($actor, $search, $roles, $types, $page, $perPage);
 
         return (new Paginator($result['items'], $perPage, $page))->hasMorePagesWhen($result['has_more']);
+    }
+
+    /** @return Collection<string, self> Authorized, exact profiles keyed by public ID. */
+    public static function details(array $publicIds): Collection
+    {
+        if ($publicIds === []) {
+            return collect();
+        }
+        $directory = (self::directoryHost()->parties)();
+        if (! method_exists($directory, 'details')) {
+            throw new \LogicException('The host does not support Party detail reads.');
+        }
+        return self::readByPublicId($publicIds, static function (array $ids) use ($directory): array {
+            $profiles = [];
+            foreach ($directory->details($ids) as $row) {
+                $profiles[$row['public_id']] = (new self)->newFromBuilder($row);
+            }
+
+            return $profiles;
+        });
+    }
+
+    /** Each host call accepts at most 100 distinct lowercase IDs. Preserve omissions. */
+    private static function readByPublicId(array $publicIds, callable $read): Collection
+    {
+        $result = [];
+        foreach (array_chunk(array_unique(array_map(strtolower(...), $publicIds)), 100) as $ids) {
+            $result += $read($ids);
+        }
+
+        return collect($result);
     }
 
     public static function canonical(string $publicId): ?self
@@ -102,12 +188,16 @@ final class Party extends DirectoryModel
 
     public static function roles(Actor $actor, array $publicIds): Collection
     {
-        return collect((self::directoryHost()->relationships)()->activeRoles($actor, $publicIds));
+        $directory = (self::directoryHost()->relationships)();
+
+        return self::readByPublicId($publicIds, static fn (array $ids) => $directory->activeRoles($actor, $ids));
     }
 
     public static function relationships(Actor $actor, array $publicIds): Collection
     {
-        return collect((self::directoryHost()->relationships)()->activeRelationships($actor, $publicIds));
+        $directory = (self::directoryHost()->relationships)();
+
+        return self::readByPublicId($publicIds, static fn (array $ids) => $directory->activeRelationships($actor, $ids));
     }
 
     public static function relationship(Actor $actor, string $publicId): ?PartyRelationship

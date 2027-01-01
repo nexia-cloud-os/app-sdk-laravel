@@ -10,7 +10,7 @@ use LogicException;
 /** @internal Mass writes bypass Eloquent events, including on writable local snapshots. */
 final class DirectoryQueryBuilder extends Builder
 {
-    private const MESSAGE = 'Directory models are read-only.';
+    private const MESSAGE = 'Directory SQL projections are read-only. Use the Eloquent builder or save the model.';
 
     public function insert(array $values): never
     {

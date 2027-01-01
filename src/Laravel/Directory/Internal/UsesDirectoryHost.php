@@ -30,7 +30,7 @@ trait UsesDirectoryHost
         return $projection === null ? null : $projection();
     }
 
-    private static function directoryHost(): DirectoryHost
+    final protected static function directoryHost(): DirectoryHost
     {
         return self::$directoryHosts[app()] ?? throw new LogicException('Directory host unavailable.');
     }

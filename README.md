@@ -23,7 +23,7 @@ Use this source only with a host that supports the same SDK generation. Keep
 existing Apps on their approved locks until the matching runtime is available.
 Do not combine 1.x and 2.x in a single SDK requirement.
 
-- Replace `IdentityQueries` with read-only models under `Nexia\Laravel\Directory`
+- Replace `IdentityQueries` with models under `Nexia\Laravel\Directory`
   and `Party::profiles($keys)`. Split mixed batches by authority and purpose.
   Keep input positions, repeated keys, missing values and per-item failures.
 - Use Eloquent for ordinary reads of already authorized data. Filter the allowed
@@ -826,7 +826,7 @@ Resolve `Nexia\Foundation\Contracts\FoundationRecords` on a matching runtime.
 Keep `ResourceReferenceSelections::resolve()` for declared selection validation.
 Apps built against older SDKs keep their runtime binding. New code uses only `FoundationRecords`.
 
-Only platform Apps with a signed platform write and the exact optional capability
+Apps with a signed write and the exact optional capability
 `foundation.records.create.<resource_key>` or `foundation.records.update.<resource_key>`
 may write finance catalogs. Core checks the actor's management grants. Use
 `create($actor, $resourceKey, $legalEntityPublicId, $attributes, $requestId)` or
@@ -834,7 +834,122 @@ may write finance catalogs. Core checks the actor's management grants. Use
 Supply the complete editable fields, including status. Keep the returned `public_id`
 and `revision`. Reuse the request UUID only for an unchanged retry.
 Supported targets are accounts, fiscal periods, payment terms, financial institutions,
-company accounts, cost centers and profit centers. Item publication has its own grant.
+company accounts, cost centers, profit centers and projects.
+For `core.foundation_item`, use `create` with code, name, base_unit_public_id and tracking_mode.
+Use `update` with the returned ID and revision, an enabled Legal Entity, code and name.
+Mapping external identities through `map` and `register` still requires publication approval.
+
+### Save directory models
+
+Keep existing App locks for existing calls. Use the matching SDK and runtime
+for model writes. After the managed views or CLI snapshot have been refreshed,
+filter Parties by `type`, Operating Units by `name`, `unit_type` or `visual_color`,
+and Sites by `name` or `site_type`. Existing aliases still work. Use
+`Party::with(['legalEntity', 'user'])` and `OperatingUnit::with('children')`
+for eager loading. These relationships return basic directory rows.
+Contact details and business numbers are available through authorized detail
+reads and lookups. They are not SQL columns on the basic view.
+
+Use `create()`, model `update()` and `save()` from a signed App write request. Declare
+`foundation.records.create.<resource_key>` or `foundation.records.update.<resource_key>`
+under `optional_capabilities`. Keep `public_id` in queries. A save runs in Core and
+does not write to the SQL view. Prefer the returned model over a local snapshot
+that may still show old values. Eloquent `insert()`, `insertGetId()`, filtered
+`update()`, `delete()` and `restore()` use the same host. Each batch is one
+transaction within the runtime request size and deadline. Filters run on the
+basic projection. Keep IDs in the query and check for stale local data.
+`delete()` archives a Party, deactivates a User or marks a structure record
+inactive. `restore()` reverses that state. Permission checks include Party
+delete or restore and the corresponding account lifecycle action.
+Use `insertUsing()` with a query builder, Eloquent relationship or closure to copy selected rows. For grouped
+queries and unions, select the target model's `public_id` in every branch. A batch
+changes each ID once. `updateOrInsert()` looks up a match on the basic projection
+before sending the write. Another request may change the record in between.
+Use lookup fields that Core also accepts when creating a record.
+Direct SQL writes and database-native upserts would bypass the host's permission and revision checks.
+Use the Eloquent builder for writes. Physical deletion is unavailable because Core retains shared identities.
+`insertGetId($fields)` returns the local key. Request `insertGetId($fields, 'public_id')` for the public ID.
+A filtered `restore()` targets only inactive, archived or deactivated rows. Refresh the managed views
+or CLI snapshot before using Legal Entity `status`.
+
+`Party::details()`, `Party::roles()` and `Party::relationships()` split distinct public IDs into
+groups of 100. Results use lowercase IDs and omit inaccessible records. Each response still has
+a size limit. Reduce the selection if a response is too large.
+
+To create a login for an existing person, select the person's `key` and call
+`$person->user()->create($fields)` with a name, email and `legal_entity_public_id`.
+The relationship supplies `party_key`. Omit `person_party_public_id` in that call.
+With `User::create()`, either identifier can select the person. Supply only one.
+Include `public_id` when loading models with `withDetails()`. A `pluck()` call
+returns only values from the basic projection.
+
+To move an Operating Unit, call `$unit->parent()->associate($parent)` and
+`$unit->save()`. Use `dissociate()` and save to clear the parent. Core checks the
+entity and hierarchy. Supply only one of `parent_key` and `parent_public_id`.
+Core rejects unknown top-level structure fields.
+
+Keep the fields you edit in the original query. For Party and structure models
+without a revision, a save compares edited fields loaded under the same names.
+On conflict, reload and review the changes before retrying. Use
+`Party::withDetails()` for profile edits with a revision. A filtered batch
+does not compare each row with a previously displayed form. Keep batches small
+enough to fit one request, since the full write payload stays in memory.
+
+| Model | Resource key | Fields and authority |
+| --- | --- | --- |
+| `Party` | `directory.party` | Shared profile fields with directory read and the corresponding write permission |
+| `LegalEntity` | `enterprise.legal_entity` | Legal Entity form fields and enterprise structure read and write permissions |
+| `OperatingUnit` | `operating_unit.structure` | Operating Unit fields, including the owning `legal_entity_public_id` on creation |
+| `Site` | `enterprise.site` | Site fields and owning `legal_entity_public_id` on creation |
+| `User` | `tenant.user` | Immediate account creation with explicit `legal_entity_public_id`, or status changes to `deactivated` or `active` with the corresponding lifecycle permission |
+
+Unit and Site writes need enterprise structure read and the corresponding create or update permission.
+User writes require user read access. Use the invitation flow for SSO pre-registration.
+Reactivating an unverified user preserves the verification requirement. Use the linked Party for contact edits.
+
+```php
+use Nexia\Laravel\Directory\Site;
+
+$site = Site::create(['legal_entity_public_id' => $entityId, 'code' => 'S01', 'name' => 'Warehouse']);
+$site->update(['name' => 'Main warehouse']);
+```
+
+### Counterparty identity
+
+With matching Core, SDK and runtime versions, use the Party model directly in
+a signed App request. Declare `foundation.records.create.directory.party` and/or
+`foundation.records.update.directory.party` under `optional_capabilities`.
+The actor needs `directory.party.read` and the corresponding create or update grant.
+
+```php
+use Nexia\Laravel\Directory\Party;
+
+$created = Party::create(['type' => 'organization', 'legal_name' => $name]);
+$created->update(['contact_phone' => $phone]);
+$party = Party::withDetails()->where('public_id', $partyId)->firstOrFail();
+$party->website_url = $url;
+$party->save();
+```
+
+Filter on the basic view, keeping `public_id` in the selection. `withDetails()`
+hydrates visible profiles in batches of 100. For exact IDs use
+`Party::details([$partyId])->get($partyId)` (null when missing or invisible).
+Model writes send changed fields to Core. A basic model fetches its revision
+at save time. For forms retain the revision from the original detail read.
+Login policies remain separate from profile edits.
+
+For `core.foundation_counterparty`, use the existing `FoundationRecords` with
+`foundation.records.create.core.foundation_counterparty` or
+`foundation.records.update.core.foundation_counterparty` in the signed App.
+Read the Party via the reference's `fields.party_public_id`. Keep the relationship
+ID separate. A `type_locked` Party cannot be edited through the relationship.
+Pass `role_codes` with either `party_public_id` or a new `party` to `create`.
+You can include `code`, `notes`, `classifications` and a new organization's
+`contact` in the same transaction. Adding a contact requires `directory.relationship.create`.
+Reuse the same request ID and payload when retrying a write after a lost response.
+Pass the relationship ID, observed `revision` and only `['party' => $changes]`
+to `update`. Changes apply to all links to the same Party. A stale revision
+requires a fresh read. [Resource References](https://developers.nexia.to/docs/platform-extensions-resource-references)
 
 ## Publish an identity to the shared item catalog
 
@@ -890,7 +1005,7 @@ Both branches return the item public ID. The actor needs item read and use
 management permissions for the Legal Entity. Registration also requires
 tenant-wide item management permission.
 
-For a platform App writing a cost center, declare
+For an App writing a cost center, declare
 `foundation.records.create.core.foundation_cost_center` for creation or
 `foundation.records.update.core.foundation_cost_center` for updates. Each
 action requires `core.foundation_cost_center.manage` for the Legal Entity.

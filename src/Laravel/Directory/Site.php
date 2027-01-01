@@ -12,6 +12,8 @@ final class Site extends DirectoryModel
 {
     use UsesDirectoryHost;
 
+    protected const RESOURCE = 'enterprise.site';
+
     protected $table = 'public.nexia_directory_query_sites';
 
     public function scopeForLegalEntity(Builder $query, int|string $legalEntityKey, ?string $asOf = null): Builder

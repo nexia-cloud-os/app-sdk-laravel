@@ -104,7 +104,7 @@ final class DirectoryFixture
         $this->entities[$key] = $entity;
         $this->db->table($this->schema.'.nexia_directory_legal_entities')->updateOrInsert(['key' => $key], [
             'public_id' => $entity->publicId(), 'display_label' => $entity->displayLabel(),
-            'code' => $entity->code(), 'active' => $active, 'party_public_id' => $entity->partyPublicId(),
+            'code' => $entity->code(), 'active' => $active, 'status' => $active ? 'active' : 'inactive', 'party_public_id' => $entity->partyPublicId(),
         ]);
 
         return $this;
@@ -124,7 +124,7 @@ final class DirectoryFixture
         $this->db->table($this->schema.'.nexia_directory_operating_units')->updateOrInsert(['key' => $key], [
             'public_id' => $unit->publicId(), 'display_label' => $unit->displayLabel(),
             'code' => $unit->code(), 'parent_key' => $unit->parentKey(),
-            'classification' => $unit->classification(), 'accent_color' => $unit->accentColor(),
+            'status' => 'active', 'classification' => $unit->classification(), 'accent_color' => $unit->accentColor(),
         ]);
 
         return $this;
@@ -165,7 +165,7 @@ final class DirectoryFixture
             $this->canonical[strtolower($id)] = $party;
         }
         $this->db->table($this->schema.'.nexia_directory_parties')->updateOrInsert(['key' => $key], [
-            'public_id' => $party->publicId(), 'display_label' => $party->displayLabel(),
+            'public_id' => $party->publicId(), 'display_label' => $party->displayLabel(), 'display_name' => $party->displayLabel(),
             'person' => $party->isPerson(), 'organization' => $party->isOrganization(), 'archived' => $party->isArchived(),
         ]);
 
@@ -177,7 +177,7 @@ final class DirectoryFixture
         $this->sites[$entity][$site->key] = $site;
         $this->db->table($this->schema.'.nexia_directory_query_sites')->updateOrInsert(['key' => $site->key], [
             'public_id' => $site->publicId, 'label' => $site->label, 'code' => $site->code,
-            'type' => $site->type, 'timezone' => $site->timezone,
+            'status' => 'active', 'type' => $site->type, 'timezone' => $site->timezone,
         ]);
 
         return $this;

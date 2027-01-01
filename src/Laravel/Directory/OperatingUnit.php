@@ -6,6 +6,7 @@ namespace Nexia\Laravel\Directory;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Nexia\Laravel\Directory\Internal\UsesDirectoryHost;
 use Nexia\Organization\Contracts\OperatingUnit as OperatingUnitContext;
 use Nexia\Organization\OperatingUnitEvidence;
@@ -14,11 +15,18 @@ final class OperatingUnit extends DirectoryModel
 {
     use UsesDirectoryHost;
 
+    protected const RESOURCE = 'operating_unit.structure';
+
     protected $table = 'public.nexia_directory_operating_units';
 
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_key');
+    }
+
+    public function children(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_key');
     }
 
     public function scopeAffiliatedWithLegalEntity(Builder $query, int|string $legalEntityKey): Builder

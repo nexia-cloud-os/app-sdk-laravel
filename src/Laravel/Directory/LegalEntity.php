@@ -13,6 +13,8 @@ final class LegalEntity extends DirectoryModel
 {
     use UsesDirectoryHost;
 
+    protected const RESOURCE = 'enterprise.legal_entity';
+
     protected $table = 'public.nexia_directory_legal_entities';
 
     protected function casts(): array

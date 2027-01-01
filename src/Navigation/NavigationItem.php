@@ -41,6 +41,12 @@ final readonly class NavigationItem implements ArrayAccess, IteratorAggregate
     ) {}
 
     /**
+     * Declare a routable screen. Permission alternatives are OR. Each must match
+     * one of the listed populations on its own grant. Omit populations when the
+     * screen handles all granted populations. Never use this hint to authorize data.
+     * For launcher discovery provide a grouped, permission-backed route without
+     * parameters. Hosts prefer an allowed Overview, then sort and id.
+     *
      * @param  string|list<string>|null  $permission
      * @param  list<array<string, mixed>>|null  $agentActions
      * @param  list<string>|null  $activePatterns

@@ -17,6 +17,20 @@ final class User extends DirectoryModel
 
     use SoftDeletes;
 
+    protected const INACTIVE = 'deactivated';
+
+    protected function runSoftDelete()
+    {
+        parent::performDeleteOnModel();
+    }
+
+    public function restore()
+    {
+        return parent::restore();
+    }
+
+    protected const RESOURCE = 'tenant.user';
+
     protected $table = 'public.nexia_directory_query_users';
 
     protected function casts(): array
