@@ -52,13 +52,9 @@ final class DescriptorCompositionFields
                 )));
             }
 
-            // A descriptor field being direct and queryable does not prove
-            // that its value is authorized for this actor. Some Resources
-            // redact otherwise-direct serializer fields behind an additional
-            // permission. Until the owner publishes field-level authority,
-            // admit only the public identity as output. Exact list filters may
-            // remain as filter-only intent because they add a SQL predicate
-            // without returning the protected value.
+            // Only public_id is selectable by default. Other outputs require
+            // explicit opt-in. A filter or join can use a field without showing
+            // its value. The caller still enforces the actor's read scope.
             if (! $selectable && $operators === [] && ! $relationshipBinding) {
                 continue;
             }
