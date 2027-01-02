@@ -1,10 +1,8 @@
 # Nexia App SDK for Laravel
 
-Keep the SDK versions pinned by existing Apps, including 0.x, until their
-target hosts support the replacement. Check both
-Laravel and React requirements before switching. Remove the 1.x manifest
-hook `tenantFilamentResources()`. SDK 2 removes the unimplemented
-`ContributionTestHost`. Test App contributions and the manifest directly. See the
+Preserve existing locks during investigation. Check the resolved Laravel and
+React versions against the target host. Migrate unsupported versions before
+development or submission. See the
 [SDK migration guide](https://developers.nexia.to/docs/app-sdk-overview).
 
 `nexia-cloud-os/sdk-laravel` provides the `Nexia\*` PHP contracts,
@@ -16,6 +14,9 @@ SDK package during the package split.
 
 For package development, run `composer test` from this directory. The PHP
 package does not require the React package or Node tooling.
+
+For lists, reports, bulk changes and reviewed file transfers, see the
+[large data processing guide](docs/LARGE-DATA-PROCESSING.md).
 
 ## Migrating to 2.0
 
@@ -46,16 +47,18 @@ Do not combine 1.x and 2.x in a single SDK requirement.
   descriptor. Restore stored PHP objects in their original SDK before exchanging
   validated payloads. Never rewrite serialized class names in place.
 
-## Moving to 1.0
+## Migrate legacy reference reads
 
-Require `nexia-cloud-os/sdk-laravel` at `^1.0` on a compatible host. Update
-the lock file and any test doubles. Inject `ResourceReferenceQueries` for
+When upgrading from an older SDK, remove the 1.x manifest hook
+`tenantFilamentResources()` and the retired `ContributionTestHost`.
+Test App contributions and the manifest directly. Update test doubles.
+Inject `ResourceReferenceQueries` for
 reads, including calls to `WorkforceAssignments::resolve()`. Keep
 `ResourceReferences` for `authorized()` and `hasProvider()`.
 
 Use the `Party` and `User` directory models for new identity reads and
-`Party::profiles($keys)` for profiles in SDK 2. SDK 1.x retains the deprecated
-`IdentityQueries` compatibility entry point.
+`Party::profiles($keys)` for supported profile reads. SDK 2 removed
+the deprecated `IdentityQueries` compatibility entry point.
 
 ```php
 use Nexia\ResourceReference\ReferenceQueryResult;
@@ -69,7 +72,7 @@ $page = ReferenceQueryResult::page($base->search($term)->page(1, 25)->get());
 Start each replacement with `$queries->query($key, $context)`. Append `get()`
 to a single selector or pass an ordered list of selectors to `queryBatch()`.
 
-| 0.x caller | SDK 1.0 selector |
+| 0.x caller | Current selector |
 | --- | --- |
 | `resolve()` | `where('id', $id)` |
 | `resolveMany()` | `whereIn('id', $ids)` |
@@ -619,7 +622,7 @@ payloads or tokens. Finally time the actual authorized workflow, including file
 reading and result preparation; a mocked transport benchmark is not end-to-end
 performance evidence.
 
-## Restricted candidate pages / 제한된 후보 조회 (unreleased)
+## Restricted candidate pages / 제한된 후보 조회
 
 Use a dedicated resource to check known candidates for a declared purpose.
 The provider needs a Laravel SDK containing `RestrictedResourceReferenceProvider`
@@ -745,13 +748,14 @@ The catalog exporter discovers its registered routes; the existing SDK HTTP API
 continues to work without declaration. See [read batching](docs/read-batching.md)
 for authorization boundaries, non-blocking development info and rollout order.
 
-## Paged import review (unreleased)
+## Paged import review
 
-The optional [paged import review contract](docs/paged-import-review.md) requires a future SDK release and matching Core and App runtime. Existing imports remain unchanged.
+The optional [paged import review contract](docs/paged-import-review.md) requires `PagedImportDecisionProvider` in the installed SDK and support in both Core and the App runtime. Existing imports remain unchanged.
 
 ## Released optional contracts
 
-Core 0.8.173 supports the contracts below with a matching App runtime.
+The table records historical release versions for migration. Check the current
+host range and runtime capabilities before choosing a package.
 Apps must adopt the required PHP package and keep actor/record authorization.
 SDK installation alone does not enable an App workflow.
 

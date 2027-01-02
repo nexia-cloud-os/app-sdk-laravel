@@ -144,6 +144,55 @@ try {
     assert($exception->getMessage() === 'Cannot append to a sealed import row spool.');
 }
 
+$damaged = ImportRowSpool::create();
+$damaged->append(['line' => 1, 'text' => str_repeat('가', 30000)]);
+$damaged->append(['line' => 2]);
+$damaged->seal();
+$path = (new ReflectionProperty($damaged, 'path'))->getValue($damaged);
+$lines = file($path);
+assert(count($lines) === 2);
+foreach ([$lines[0], $lines[0]."null\n", $lines[0].trim($lines[1]), implode('', $lines).$lines[1]] as $invalid) {
+    file_put_contents($path, $invalid);
+    try {
+        foreach ($damaged as $_) {
+            throw new LogicException('A resized spool exposed a partial snapshot.');
+        }
+        throw new LogicException('A damaged import row spool was accepted.');
+    } catch (RuntimeException $error) {
+        assert(str_contains($error->getMessage(), 'import row spool'));
+    }
+}
+// Equal-size damage bypasses the length check but must not pass a full read.
+file_put_contents($path, $lines[0].trim($lines[1]).' ');
+try {
+    iterator_to_array($damaged);
+    throw new LogicException('A missing record terminator was accepted.');
+} catch (RuntimeException $error) {
+    assert($error->getMessage() === 'Invalid import row spool record.');
+}
+unset($damaged);
+
+$failed = ImportRowSpool::create();
+$writer = new ReflectionProperty($failed, 'writer');
+fclose($writer->getValue($failed));
+$writer->setValue($failed, fopen(__FILE__, 'rb'));
+set_error_handler(static fn () => throw new ErrorException('Simulated spool write failure.'));
+try {
+    $failed->append(['large' => str_repeat('x', 65536)]);
+    throw new LogicException('An unwritable spool accepted a batch.');
+} catch (ErrorException $error) {
+    assert($error->getMessage() === 'Simulated spool write failure.');
+} finally {
+    restore_error_handler();
+}
+try {
+    $failed->seal();
+    throw new LogicException('A failed write was retried.');
+} catch (RuntimeException $error) {
+    assert($error->getMessage() === 'Import row spool is unavailable.');
+}
+unset($failed);
+
 $analysis = new ImportAnalysisResult('xlsx', ['사번'], ['sheet' => '급여대장'], $spool);
 $snapshot = new ImportAnalysisSnapshot(
     $analysis->format,
